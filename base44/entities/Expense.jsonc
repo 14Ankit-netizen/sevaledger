@@ -1,0 +1,68 @@
+{
+  "name": "Expense",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "title": "Event",
+      "description": "ID of the event this expense belongs to"
+    },
+    "particular": {
+      "type": "string",
+      "title": "Particular"
+    },
+    "amount": {
+      "type": "number",
+      "default": 0,
+      "title": "Amount"
+    },
+    "paid_by": {
+      "type": "string",
+      "title": "Paid By",
+      "description": "Name of the person who paid for this expense"
+    },
+    "expense_date": {
+      "type": "string",
+      "format": "date",
+      "title": "Date"
+    }
+  },
+  "required": [
+    "event_id",
+    "particular",
+    "amount",
+    "paid_by",
+    "expense_date"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

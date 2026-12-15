@@ -1,0 +1,76 @@
+{
+  "name": "Contribution",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "title": "Event",
+      "description": "ID of the event this contribution belongs to"
+    },
+    "contributor_name": {
+      "type": "string",
+      "title": "Contributor Name"
+    },
+    "amount": {
+      "type": "number",
+      "default": 0,
+      "title": "Amount"
+    },
+    "remarks": {
+      "type": "string",
+      "title": "Remarks"
+    },
+    "payment_method": {
+      "type": "string",
+      "enum": [
+        "Cash",
+        "Bank Transfer",
+        "UPI",
+        "Other"
+      ],
+      "default": "Cash",
+      "title": "Payment Method"
+    },
+    "contribution_date": {
+      "type": "string",
+      "format": "date",
+      "title": "Date"
+    }
+  },
+  "required": [
+    "event_id",
+    "contributor_name",
+    "amount",
+    "payment_method",
+    "contribution_date"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

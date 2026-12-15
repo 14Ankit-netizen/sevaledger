@@ -1,0 +1,28 @@
+{
+  "properties": {
+    "role": {
+      "type": "string",
+      "description": "The role of the user in the app",
+      "enum": [
+        "admin",
+        "user"
+      ]
+    },
+    "display_name": {
+      "type": "string",
+      "title": "Display Name",
+      "maxLength": 60,
+      "description": "Name the member shows on their own profile"
+    },
+    "avatar_uri": {
+      "type": "string",
+      "title": "Profile Photo",
+      "description": "Private storage reference for the member's profile photo"
+    }
+  },
+  "required": [
+    "role"
+  ],
+  "name": "User",
+  "type": "object"
+}

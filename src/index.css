@@ -1,0 +1,152 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* SevaLedger brand palette */
+    --background: 40 37% 97%; /* #FAF8F4 soft cream */
+    --foreground: 218 54% 20%; /* #172B4D deep navy */
+    --card: 0 0% 100%;
+    --card-foreground: 218 54% 20%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 218 54% 20%;
+    --primary: 27 83% 50%; /* #E87516 saffron */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 36 55% 95%;
+    --secondary-foreground: 218 54% 20%;
+    --muted: 40 24% 95%;
+    --muted-foreground: 215 16% 47%; /* #64748B */
+    --accent: 34 100% 95%;
+    --accent-foreground: 27 80% 36%;
+    --destructive: 0 72% 51%; /* #DC2626 */
+    --destructive-foreground: 0 0% 100%;
+    --success: 142 72% 29%; /* #15803D */
+    --success-foreground: 0 0% 100%;
+    --border: 220 13% 91%; /* #E5E7EB */
+    --input: 220 13% 88%;
+    --ring: 27 83% 50%;
+    --chart-1: 142 72% 29%;
+    --chart-2: 27 83% 50%;
+    --chart-3: 218 54% 20%;
+    --chart-4: 215 16% 47%;
+    --chart-5: 40 37% 85%;
+    --radius: 0.75rem;
+    --font-heading: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 218 54% 20%;
+    --sidebar-primary: 27 83% 50%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 34 100% 95%;
+    --sidebar-accent-foreground: 27 80% 36%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 27 83% 50%;
+  }
+
+  .dark {
+    --background: 218 40% 9%;
+    --foreground: 40 30% 96%;
+    --card: 218 36% 13%;
+    --card-foreground: 40 30% 96%;
+    --popover: 218 36% 13%;
+    --popover-foreground: 40 30% 96%;
+    --primary: 27 85% 55%;
+    --primary-foreground: 218 54% 12%;
+    --secondary: 218 25% 18%;
+    --secondary-foreground: 40 30% 96%;
+    --muted: 218 25% 18%;
+    --muted-foreground: 218 15% 68%;
+    --accent: 218 25% 21%;
+    --accent-foreground: 27 85% 65%;
+    --destructive: 0 62% 48%;
+    --destructive-foreground: 0 0% 98%;
+    --success: 142 50% 45%;
+    --success-foreground: 218 54% 12%;
+    --border: 218 22% 22%;
+    --input: 218 22% 25%;
+    --ring: 27 85% 55%;
+    --chart-1: 142 50% 45%;
+    --chart-2: 27 85% 55%;
+    --chart-3: 40 30% 90%;
+    --chart-4: 218 15% 68%;
+    --chart-5: 218 25% 30%;
+    --sidebar-background: 218 36% 13%;
+    --sidebar-foreground: 40 30% 96%;
+    --sidebar-primary: 27 85% 55%;
+    --sidebar-primary-foreground: 218 54% 12%;
+    --sidebar-accent: 218 25% 20%;
+    --sidebar-accent-foreground: 27 85% 65%;
+    --sidebar-border: 218 22% 22%;
+    --sidebar-ring: 27 85% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background font-body text-foreground antialiased;
+    overscroll-behavior: none;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  /* Native-app feel: no accidental text selection on chrome elements */
+  button,
+  nav,
+  nav a,
+  [role="button"],
+  [role="tab"],
+  svg {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Financial figures stay aligned and legible */
+  .numeric {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+}
+
+@layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Restrained lift used by summary cards */
+  .card-lift {
+    @apply transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md;
+  }
+
+  .surface {
+    @apply rounded-xl border border-border bg-card shadow-sm;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
