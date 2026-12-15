@@ -6,8 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Image } from "@/components/ui/image";
 import { useAuth } from "@/lib/AuthContext";
 
-const HERO_IMAGE =
-  "https://media.base44.com/images/public/6abbd7cbc234ee7bdfe2b3c2/201cac187_generated_image.png";
+const HERO_IMAGE = "/images/hero.png";
 
 const summaryRows = [
   { icon: HandCoins, label: "Contributions", detail: "Contributor, amount and date" },

@@ -3,8 +3,7 @@ import { NotebookPen, Calculator, FileSearch } from "lucide-react";
 import Reveal from "@/components/landing/Reveal";
 import { Image } from "@/components/ui/image";
 
-const ABOUT_IMAGE =
-  "https://media.base44.com/images/public/6abbd7cbc234ee7bdfe2b3c2/7b428865c_generated_image.png";
+const ABOUT_IMAGE = "/images/about.png";
 
 const points = [
   { icon: NotebookPen, label: "Organised records" },

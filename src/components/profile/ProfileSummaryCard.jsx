@@ -49,7 +49,7 @@ export default function ProfileSummaryCard({ user }) {
         </dl>
 
         <p className="mt-4 text-xs text-muted-foreground">
-          Your email address and role are managed by Base44 and can't be changed here.
+          Your email address and role are managed by an administrator and can't be changed here.
         </p>
       </CardContent>
     </Card>

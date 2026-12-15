@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -61,12 +61,12 @@ export default function EditProfileDialog({ open, onOpenChange, user }) {
     try {
       const updates = { display_name: name };
       if (file) {
-        const upload = await base44.integrations.Core.UploadPrivateFile({ file });
+        const upload = await apiClient.integrations.Core.UploadPrivateFile({ file });
         updates.avatar_uri = upload.file_uri;
       } else if (removePhoto) {
         updates.avatar_uri = "";
       }
-      await base44.auth.updateMe(updates);
+      await apiClient.auth.updateMe(updates);
       await checkUserAuth();
       onOpenChange(false);
     } catch (err) {

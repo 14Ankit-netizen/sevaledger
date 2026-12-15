@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,7 +43,7 @@ export default function ChangePasswordDialog({ open, onOpenChange, user }) {
     setSaving(true);
     setError("");
     try {
-      await base44.auth.changePassword({
+      await apiClient.auth.changePassword({
         userId: user.id,
         currentPassword,
         newPassword,

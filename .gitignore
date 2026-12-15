@@ -34,4 +34,9 @@ dist-ssr
 
 .env
 .vite
+.jwt-secret
+app.db
+app.db-shm
+app.db-wal
+uploads/
 base44/.app.jsonc

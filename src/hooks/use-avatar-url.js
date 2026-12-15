@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 
 // Profile photos live in private storage, so they're shown through a signed URL
 // that is refreshed whenever the component mounts.
@@ -12,7 +12,7 @@ export default function useAvatarUrl(fileUri) {
       setUrl(null);
       return;
     }
-    base44.integrations.Core.CreateFileSignedUrl({ file_uri: fileUri, expires_in: 3600 })
+    apiClient.integrations.Core.CreateFileSignedUrl({ file_uri: fileUri, expires_in: 3600 })
       .then((result) => {
         if (active) setUrl(result?.signed_url || null);
       })

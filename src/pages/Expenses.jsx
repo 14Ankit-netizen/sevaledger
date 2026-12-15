@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import AppLayout from "@/components/AppLayout";
 import PageHeader from "@/components/PageHeader";
 import StatCard from "@/components/StatCard";
@@ -43,8 +43,8 @@ export default function Expenses() {
   const load = useCallback((showSpinner = true) => {
     if (showSpinner) setLoading(true);
     return Promise.all([
-      base44.entities.Event.list("-event_date", 500),
-      base44.entities.Expense.list("-expense_date", 2000),
+      apiClient.entities.Event.list("-event_date", 500),
+      apiClient.entities.Expense.list("-expense_date", 2000),
     ])
       .then(([evs, exps]) => {
         setEvents(evs);
@@ -101,7 +101,7 @@ export default function Expenses() {
     if (!target) return;
     setDeleting(true);
     try {
-      await base44.entities.Expense.delete(target.id);
+      await apiClient.entities.Expense.delete(target.id);
       toast({ title: "Expense deleted", description: "The record has been removed." });
       setDeleteTarget(null);
       load(false);

@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import { useAuth } from "@/lib/AuthContext";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import {
@@ -22,7 +22,7 @@ export default function UserMenu({ compact = false }) {
   const name = user.display_name || user.full_name || user.email;
 
   const handleLogout = async () => {
-    await base44.auth.logout();
+    await apiClient.auth.logout();
     window.location.href = "/login";
   };
 

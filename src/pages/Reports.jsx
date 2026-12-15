@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import AppLayout from "@/components/AppLayout";
 import PageHeader from "@/components/PageHeader";
 import StatCard from "@/components/StatCard";
@@ -29,9 +29,9 @@ export default function Reports() {
   const load = useCallback((showSpinner = true) => {
     if (showSpinner) setLoading(true);
     return Promise.all([
-      base44.entities.Event.list("-event_date", 500),
-      base44.entities.Contribution.list("-contribution_date", 2000),
-      base44.entities.Expense.list("-expense_date", 2000),
+      apiClient.entities.Event.list("-event_date", 500),
+      apiClient.entities.Contribution.list("-contribution_date", 2000),
+      apiClient.entities.Expense.list("-expense_date", 2000),
     ])
       .then(([evs, contribs, exps]) => {
         setEvents(evs);

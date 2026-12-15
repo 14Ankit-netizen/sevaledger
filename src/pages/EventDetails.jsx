@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import AppLayout from "@/components/AppLayout";
 import StatCard from "@/components/StatCard";
 import BalanceAmount from "@/components/BalanceAmount";
@@ -34,9 +34,10 @@ export default function EventDetails() {
 
   const load = () => {
     setLoading(true);
-    base44.entities.Event
+    apiClient.entities.Event
       .get(id)
       .then(setEvent)
+      .catch(() => setEvent(null))
       .finally(() => setLoading(false));
   };
 

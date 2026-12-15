@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import { Loader2, ShieldCheck, UserRound } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
 import PageHeader from "@/components/PageHeader";
@@ -36,8 +36,8 @@ export default function Users() {
   const load = () => {
     setLoading(true);
     return Promise.all([
-      base44.entities.User.list(),
-      base44.entities.DeletionRequest.filter({ status: "Pending" }),
+      apiClient.entities.User.list(),
+      apiClient.entities.DeletionRequest.filter({ status: "Pending" }),
     ])
       .then(([list, pending]) => {
         const sorted = [...list].sort((a, b) => {
@@ -86,7 +86,7 @@ export default function Users() {
       const nextRole = target.role === "admin" ? "user" : "admin";
       // Role changes are enforced server-side: only an Admin caller is allowed,
       // never a member changing their own access level.
-      await base44.functions.invoke("manageUsers", {
+      await apiClient.functions.invoke("manageUsers", {
         action: "set_role",
         user_id: target.id,
         role: nextRole,
@@ -111,7 +111,7 @@ export default function Users() {
         description:
           err?.response?.data?.error ||
           err.message ||
-          "Role changes for this app are made in the Base44 App Users page.",
+          "Could not change access.",
         variant: "destructive",
       });
     } finally {
@@ -133,11 +133,11 @@ export default function Users() {
     }
     setDeletingId(request.id);
     try {
-      await base44.functions.invoke("manageUsers", {
+      await apiClient.functions.invoke("manageUsers", {
         action: "delete_user",
         user_id: request.created_by_id,
       });
-      await base44.entities.DeletionRequest.update(request.id, { status: "Completed" });
+      await apiClient.entities.DeletionRequest.update(request.id, { status: "Completed" });
       setRequests((current) => current.filter((entry) => entry.id !== request.id));
       setMembers((current) => current.filter((entry) => entry.id !== request.created_by_id));
       toast({
@@ -150,7 +150,7 @@ export default function Users() {
         description:
           err?.response?.data?.error ||
           err?.message ||
-          "Remove them from App Users in the Base44 dashboard instead. No financial records were changed.",
+          "Could not remove the account. No financial records were changed.",
         variant: "destructive",
       });
     } finally {

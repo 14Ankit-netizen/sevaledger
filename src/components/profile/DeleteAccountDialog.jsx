@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -55,14 +55,14 @@ export default function DeleteAccountDialog({ open, onOpenChange, user, onReques
         );
         return;
       }
-      await base44.entities.DeletionRequest.create({
+      await apiClient.entities.DeletionRequest.create({
         member_name: user.display_name || user.full_name || "",
         member_email: user.email,
         status: "Pending",
       });
       onRequested?.();
       onOpenChange(false);
-      await base44.auth.logout();
+      await apiClient.auth.logout();
       window.location.href = "/login";
     } catch (err) {
       setError(err?.message || "Could not verify your password. Please try again.");
@@ -145,7 +145,7 @@ export default function DeleteAccountDialog({ open, onOpenChange, user, onReques
                 onChange={(event) => setPassword(event.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                We check your password with Base44 sign-in before sending the request.
+                We verify your password before sending the request.
               </p>
             </div>
 

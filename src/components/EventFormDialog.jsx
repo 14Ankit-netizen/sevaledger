@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import {
   Dialog,
   DialogContent,
@@ -64,9 +64,9 @@ export default function EventFormDialog({
       // Apply the change to the list right away; the parent reverses it if the API rejects.
       onOptimistic?.(payload, event);
       if (event) {
-        await base44.entities.Event.update(event.id, payload);
+        await apiClient.entities.Event.update(event.id, payload);
       } else {
-        await base44.entities.Event.create(payload);
+        await apiClient.entities.Event.create(payload);
       }
       toast({
         title: event ? "Event updated" : "Event added",

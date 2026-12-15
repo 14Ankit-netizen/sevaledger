@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus, Pencil, Trash2, Loader2, Receipt } from "lucide-react";
@@ -39,7 +39,7 @@ export default function ExpensesSection({ eventId, onTotalChange }) {
 
   const load = (showSpinner = true) => {
     if (showSpinner) setLoading(true);
-    base44.entities.Expense
+    apiClient.entities.Expense
       .filter({ event_id: eventId }, "-expense_date", 500)
       .then(applyList)
       .finally(() => setLoading(false));
@@ -97,7 +97,7 @@ export default function ExpensesSection({ eventId, onTotalChange }) {
     setDeleteId(null);
     applyList(expenses.filter((e) => e.id !== id));
     try {
-      await base44.entities.Expense.delete(id);
+      await apiClient.entities.Expense.delete(id);
       toast({ title: "Expense deleted", description: "The record has been removed." });
       load(false);
     } catch (err) {

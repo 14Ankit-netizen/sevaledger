@@ -1,0 +1,16 @@
+{
+  "name": "SevaLedger",
+  "short_name": "SevaLedger",
+  "description": "Community Finance & Seva Management",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F4",
+  "theme_color": "#E87516",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

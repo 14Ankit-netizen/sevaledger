@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import MfaFlow from "@/components/MfaFlow";
 import { MfaScreen } from "@/components/MfaParts";
 import { signInWithProvider } from "@/lib/authMfaFlow";
@@ -36,7 +36,7 @@ export default function Register() {
     }
     setLoading(true);
     try {
-      await base44.auth.register({ email, password });
+      await apiClient.auth.register({ email, password });
       setShowOtp(true);
     } catch (err) {
       setError(err.message || "Registration failed");
@@ -49,20 +49,19 @@ export default function Register() {
     setError("");
     setLoading(true);
     try {
-      const result = await base44.auth.verifyOtp({ email, otpCode });
+      const result = await apiClient.auth.verifyOtp({ email, otpCode });
       if (result?.mfa_required) {
         setChallenge(result);
         return;
       }
       if (result?.access_token) {
-        base44.auth.setToken(result.access_token);
+        apiClient.auth.setToken(result.access_token);
       }
       // Sign-up itself only takes email and password; the member's name is saved
-      // on their account once the address is verified. Base44 keeps full_name
-      // read-only, so the name they enter becomes their editable display name.
+      // on their account once the address is verified.
       if (fullName.trim()) {
         try {
-          await base44.auth.updateMe({ display_name: fullName.trim() });
+          await apiClient.auth.updateMe({ display_name: fullName.trim() });
         } catch {
           /* the account exists already — continue into the app */
         }
@@ -78,7 +77,7 @@ export default function Register() {
   const handleResend = async () => {
     setError("");
     try {
-      await base44.auth.resendOtp(email);
+      await apiClient.auth.resendOtp(email);
       toast({
         title: "Code sent",
         description: "Check your email for the new code.",

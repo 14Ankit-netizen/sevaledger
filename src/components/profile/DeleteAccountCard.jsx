@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Clock, Loader2, Trash2 } from "lucide-react";
@@ -14,7 +14,7 @@ export default function DeleteAccountCard({ request, onOpen, onWithdrawn }) {
     const withdraw = async () => {
       setCancelling(true);
       try {
-        await base44.entities.DeletionRequest.delete(request.id);
+        await apiClient.entities.DeletionRequest.delete(request.id);
         onWithdrawn?.();
       } finally {
         setCancelling(false);

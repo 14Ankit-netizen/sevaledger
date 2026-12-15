@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import { LogOut, Menu, X, ChevronsLeft, ChevronsRight } from "lucide-react";
 import MobileTabBar from "@/components/MobileTabBar";
 import PageTransition from "@/components/PageTransition";
@@ -73,7 +73,7 @@ export default function AppLayout({ children }) {
 
   const handleLogout = async () => {
     // A full page load after logging out guarantees no cached session survives.
-    await base44.auth.logout();
+    await apiClient.auth.logout();
     window.location.href = "/login";
   };
 

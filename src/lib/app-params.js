@@ -1,28 +1,42 @@
-import { getAccessToken } from '@base44/sdk';
+const TOKEN_KEY = "sevaledger_access_token";
+const isNode = typeof window === "undefined";
 
-const isNode = typeof window === 'undefined';
-
-const isClearAccessTokenRequested = () =>
-	!isNode && new URLSearchParams(window.location.search).get("clear_access_token") === 'true';
-
-const clearStoredAccessToken = () => {
-	window.localStorage.removeItem('base44_access_token');
-	window.localStorage.removeItem('token');
+export function getAccessToken() {
+  if (isNode) return null;
+  try {
+    return window.localStorage.getItem(TOKEN_KEY) || null;
+  } catch {
+    return null;
+  }
 }
 
-const getAppParams = () => {
-	if (isClearAccessTokenRequested()) {
-		clearStoredAccessToken();
-	}
-	return {
-		appId: import.meta.env.VITE_BASE44_APP_ID,
-		token: getAccessToken(),
-		functionsVersion: import.meta.env.VITE_BASE44_FUNCTIONS_VERSION,
-		appBaseUrl: import.meta.env.VITE_BASE44_APP_BASE_URL,
-	}
+export function setAccessToken(token) {
+  if (isNode) return;
+  try {
+    if (token) {
+      window.localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    // Storage unavailable
+  }
 }
 
+export function clearStoredAccessToken() {
+  if (isNode) return;
+  try {
+    window.localStorage.removeItem(TOKEN_KEY);
+    window.localStorage.removeItem("base44_access_token");
+    window.localStorage.removeItem("token");
+  } catch {
+    // Storage unavailable
+  }
+}
 
 export const appParams = {
-	...getAppParams()
-}
+  appName: import.meta.env.VITE_APP_NAME || "SevaLedger",
+  get token() {
+    return getAccessToken();
+  },
+};

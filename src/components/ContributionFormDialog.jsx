@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import {
   Dialog,
   DialogContent,
@@ -73,9 +73,9 @@ export default function ContributionFormDialog({
     onOptimistic?.(payload, contribution);
     try {
       if (contribution) {
-        await base44.entities.Contribution.update(contribution.id, payload);
+        await apiClient.entities.Contribution.update(contribution.id, payload);
       } else {
-        await base44.entities.Contribution.create(payload);
+        await apiClient.entities.Contribution.create(payload);
       }
       toast({
         title: contribution ? "Contribution updated" : "Contribution added",

@@ -1,0 +1,328 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, before, describe, it } from "node:test";
+import * as OTPAuth from "otpauth";
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sevaledger-test-"));
+process.env.NODE_ENV = "test";
+process.env.DATABASE_PATH = path.join(tmpDir, "test-app.db");
+process.env.UPLOAD_DIR = path.join(tmpDir, "uploads");
+process.env.JWT_SECRET = "test-secret-key-at-least-32-characters-long";
+
+const { createApp } = await import("../app.js");
+const { getDb, closeDb } = await import("../db/database.js");
+const { generateId, hashPassword } = await import("../utils/crypto.js");
+
+let server;
+let baseUrl;
+let adminToken;
+let userToken;
+let userId;
+let adminId;
+let eventId;
+let contribId;
+let expenseId;
+
+async function api(route, { method = "GET", body, token, isFormData = false } = {}) {
+  const headers = {};
+  if (!isFormData && body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${baseUrl}${route}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = text;
+  }
+  return { status: res.status, data, headers: res.headers };
+}
+
+describe("SevaLedger Independent Backend & SQLite Integration", () => {
+  before(async () => {
+    const app = createApp();
+    await new Promise((resolve) => {
+      server = app.listen(0, "127.0.0.1", () => {
+        const addr = server.address();
+        baseUrl = `http://127.0.0.1:${addr.port}`;
+        resolve();
+      });
+    });
+
+    const db = getDb();
+    adminId = generateId();
+    const now = new Date().toISOString();
+    const adminHash = await hashPassword("AdminPass123!");
+    db.prepare(
+      `INSERT INTO users (id, email, password_hash, full_name, display_name, role, email_verified, created_date, updated_date)
+       VALUES (?, ?, ?, ?, ?, 'admin', 1, ?, ?)`
+    ).run(adminId, "admin@sevaledger.test", adminHash, "Admin User", "Admin User", now, now);
+  });
+
+  after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    closeDb();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("serves health and public settings", async () => {
+    const health = await api("/api/health");
+    assert.equal(health.status, 200);
+    assert.equal(health.data.ok, true);
+    assert.equal(health.data.database, "sqlite");
+
+    const settings = await api("/api/app/public-settings");
+    assert.equal(settings.status, 200);
+    assert.equal(settings.data.name, "SevaLedger");
+  });
+
+  it("registers a Normal User via OTP, logs in, and updates profile", async () => {
+    const reg = await api("/api/auth/register", {
+      method: "POST",
+      body: { email: "member@sevaledger.test", password: "MemberPass123!" },
+    });
+    assert.equal(reg.status, 200);
+
+    // Retrieve OTP code hash check by inspecting test DB? Wait: otp_codes stores sha256(code),
+    // so let's insert a known OTP code hash directly to verify verify-otp end-to-end.
+    const { sha256 } = await import("../utils/crypto.js");
+    getDb()
+      .prepare("UPDATE otp_codes SET code_hash = ? WHERE email = ?")
+      .run(sha256("123456"), "member@sevaledger.test");
+
+    const verify = await api("/api/auth/verify-otp", {
+      method: "POST",
+      body: { email: "member@sevaledger.test", otpCode: "123456" },
+    });
+    assert.equal(verify.status, 201);
+    assert.ok(verify.data.access_token);
+    assert.equal(verify.data.user.role, "user");
+    userToken = verify.data.access_token;
+    userId = verify.data.user.id;
+
+    const updated = await api("/api/auth/me", {
+      method: "PATCH",
+      token: userToken,
+      body: { display_name: "Seva Member" },
+    });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.data.display_name, "Seva Member");
+
+    const adminLogin = await api("/api/auth/login", {
+      method: "POST",
+      body: { email: "admin@sevaledger.test", password: "AdminPass123!" },
+    });
+    assert.equal(adminLogin.status, 200);
+    assert.equal(adminLogin.data.user.role, "admin");
+    adminToken = adminLogin.data.access_token;
+  });
+
+  it("enforces entity RLS rules for Admin vs Normal User", async () => {
+    // Normal User cannot create Event
+    const deniedEvent = await api("/api/entities/Event", {
+      method: "POST",
+      token: userToken,
+      body: {
+        event_name: "Unauthorized Event",
+        event_date: "2026-12-20",
+        venue: "Hall",
+        status: "Upcoming",
+      },
+    });
+    assert.equal(deniedEvent.status, 403);
+
+    // Admin creates Event
+    const createdEvent = await api("/api/entities/Event", {
+      method: "POST",
+      token: adminToken,
+      body: {
+        event_name: "Narayana Seva",
+        event_date: "2026-12-20",
+        venue: "Gubbalala Mandir",
+        description: "Community food service",
+        status: "Upcoming",
+      },
+    });
+    assert.equal(createdEvent.status, 201);
+    eventId = createdEvent.data.id;
+
+    // Normal User CAN submit Contribution
+    const createdContrib = await api("/api/entities/Contribution", {
+      method: "POST",
+      token: userToken,
+      body: {
+        event_id: eventId,
+        contributor_name: "Ramesh",
+        amount: 1500,
+        payment_method: "UPI",
+        contribution_date: "2026-12-15",
+      },
+    });
+    assert.equal(createdContrib.status, 201);
+    contribId = createdContrib.data.id;
+
+    // Normal User CANNOT update or delete Contribution
+    const deniedEdit = await api(`/api/entities/Contribution/${contribId}`, {
+      method: "PATCH",
+      token: userToken,
+      body: { amount: 9999 },
+    });
+    assert.equal(deniedEdit.status, 403);
+
+    // Admin CAN create Expense and update Contribution
+    const createdExp = await api("/api/entities/Expense", {
+      method: "POST",
+      token: adminToken,
+      body: {
+        event_id: eventId,
+        particular: "Groceries",
+        amount: 600,
+        paid_by: "Suresh",
+        expense_date: "2026-12-15",
+      },
+    });
+    assert.equal(createdExp.status, 201);
+    expenseId = createdExp.data.id;
+
+    // Normal User can read lists
+    const eventsList = await api("/api/entities/Event?sort=-event_date&limit=500", {
+      token: userToken,
+    });
+    assert.equal(eventsList.status, 200);
+    assert.equal(eventsList.data.length, 1);
+
+    // Normal User CANNOT list Users
+    const usersDenied = await api("/api/entities/User", { token: userToken });
+    assert.equal(usersDenied.status, 403);
+  });
+
+  it("uploads private avatar and issues signed URL", async () => {
+    const form = new FormData();
+    const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    form.append("file", new Blob([pngBytes], { type: "image/png" }), "avatar.png");
+
+    const uploadRes = await api("/api/files/upload", {
+      method: "POST",
+      token: userToken,
+      body: form,
+      isFormData: true,
+    });
+    assert.equal(uploadRes.status, 201);
+    assert.ok(uploadRes.data.file_uri.startsWith("local://"));
+
+    const signed = await api("/api/files/signed-url", {
+      method: "POST",
+      token: userToken,
+      body: { file_uri: uploadRes.data.file_uri, expires_in: 300 },
+    });
+    assert.equal(signed.status, 200);
+
+    const fetched = await fetch(`${baseUrl}${signed.data.signed_url}`);
+    assert.equal(fetched.status, 200);
+    assert.equal(fetched.headers.get("content-type"), "image/png");
+  });
+
+  it("enrolls and verifies TOTP MFA", async () => {
+    const manageRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-App-Mfa-Action": "manage",
+      },
+      body: JSON.stringify({ email: "member@sevaledger.test", password: "MemberPass123!" }),
+    });
+    const challenge = await manageRes.json();
+    assert.equal(manageRes.status, 200);
+    assert.equal(challenge.mfa_required, true);
+    assert.equal(challenge.next_step, "enroll");
+
+    const setup = await api("/api/auth/mfa/totp/setup", {
+      method: "POST",
+      token: challenge.mfa_session_token,
+      body: {},
+    });
+    assert.equal(setup.status, 200);
+    assert.ok(setup.data.qr_code.startsWith("data:image/png;base64,"));
+
+    const cleanSecret = setup.data.secret_formatted.replace(/\s+/g, "");
+    const totp = new OTPAuth.TOTP({
+      issuer: "SevaLedger",
+      algorithm: "SHA1",
+      digits: 6,
+      period: 30,
+      secret: OTPAuth.Secret.fromBase32(cleanSecret),
+    });
+    const code = totp.generate();
+
+    const confirm = await api("/api/auth/mfa/totp/verify", {
+      method: "POST",
+      token: challenge.mfa_session_token,
+      body: { code },
+    });
+    assert.equal(confirm.status, 200);
+    assert.ok(confirm.data.mfa_management_token);
+  });
+
+  it("supports DeletionRequest and manageUsers while keeping financial records", async () => {
+    const delReq = await api("/api/entities/DeletionRequest", {
+      method: "POST",
+      token: userToken,
+      body: {
+        member_name: "Seva Member",
+        member_email: "member@sevaledger.test",
+        status: "Pending",
+      },
+    });
+    assert.equal(delReq.status, 201);
+
+    // Last admin cannot be demoted
+    const selfGuard = await api("/api/functions/manageUsers", {
+      method: "POST",
+      token: adminToken,
+      body: { action: "set_role", user_id: adminId, role: "user" },
+    });
+    assert.equal(selfGuard.status, 400);
+
+    // Promote and demote member
+    const promote = await api("/api/functions/manageUsers", {
+      method: "POST",
+      token: adminToken,
+      body: { action: "set_role", user_id: userId, role: "admin" },
+    });
+    assert.equal(promote.status, 200);
+
+    const demote = await api("/api/functions/manageUsers", {
+      method: "POST",
+      token: adminToken,
+      body: { action: "set_role", user_id: userId, role: "user" },
+    });
+    assert.equal(demote.status, 200);
+
+    // Delete member account; contributions & expenses remain
+    const delUser = await api("/api/functions/manageUsers", {
+      method: "POST",
+      token: adminToken,
+      body: { action: "delete_user", user_id: userId },
+    });
+    assert.equal(delUser.status, 200);
+
+    const remainingContrib = await api(`/api/entities/Contribution/${contribId}`, {
+      token: adminToken,
+    });
+    assert.equal(remainingContrib.status, 200);
+    assert.equal(remainingContrib.data.amount, 1500);
+
+    const remainingExp = await api(`/api/entities/Expense/${expenseId}`, {
+      token: adminToken,
+    });
+    assert.equal(remainingExp.status, 200);
+    assert.equal(remainingExp.data.amount, 600);
+  });
+});

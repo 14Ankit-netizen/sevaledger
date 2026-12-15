@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { apiClient } from "@/api/client";
 import AppLayout from "@/components/AppLayout";
 import PageHeader from "@/components/PageHeader";
 import ProfileSummaryCard from "@/components/profile/ProfileSummaryCard";
@@ -22,7 +22,7 @@ export default function Profile() {
 
   const loadRequest = useCallback(() => {
     if (!user) return;
-    base44.entities.DeletionRequest.filter({ status: "Pending" })
+    apiClient.entities.DeletionRequest.filter({ status: "Pending" })
       .then((rows) => setRequest(rows.find((row) => row.created_by_id === user.id) || null))
       .catch(() => setRequest(null));
   }, [user]);
@@ -32,7 +32,7 @@ export default function Profile() {
   }, [loadRequest]);
 
   const handleLogout = async () => {
-    await base44.auth.logout();
+    await apiClient.auth.logout();
     window.location.href = "/login";
   };
 
