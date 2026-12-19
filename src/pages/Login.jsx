@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,17 +10,16 @@ import { MfaScreen } from "@/components/MfaParts";
 import { loginWithMfa } from "@/lib/authMfa";
 import { useAuth } from "@/lib/AuthContext";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import { queryClientInstance } from "@/lib/query-client";
 
 export default function Login() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [challenge, setChallenge] = useState(null);
-  const { isAuthenticated, authChecked } = useAuth();
-  // Post-login destination (e.g. the MCP OAuth consent page sends users here
-  // with returnTo so the grant flow can resume). Same-origin paths only.
-  // Without one, a signed-in member lands on their dashboard.
+  const { isAuthenticated, authChecked, authError, checkUserAuth } = useAuth();
   const returnTo = safeReturnTo();
 
   const handleSubmit = async (e) => {
@@ -33,7 +32,13 @@ export default function Login() {
         setChallenge(result);
         return;
       }
-      window.location.href = returnTo;
+      queryClientInstance.clear();
+      const signedInUser = await checkUserAuth();
+      if (signedInUser) {
+        navigate(returnTo, { replace: true });
+      } else {
+        window.location.assign(returnTo);
+      }
     } catch (err) {
       setError(err.message || "Invalid email or password");
     } finally {
@@ -72,9 +77,9 @@ export default function Login() {
         </>
       }
     >
-      {error && (
+      {(error || authError?.type === "backend_unavailable") && (
         <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
-          {error}
+          {error || authError.message}
         </div>
       )}
 

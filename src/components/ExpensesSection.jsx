@@ -42,6 +42,9 @@ export default function ExpensesSection({ eventId, onTotalChange }) {
     apiClient.entities.Expense
       .filter({ event_id: eventId }, "-expense_date", 500)
       .then(applyList)
+      .catch((err) => {
+        console.error("Failed to load expenses:", err);
+      })
       .finally(() => setLoading(false));
   };
 

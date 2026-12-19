@@ -51,6 +51,9 @@ export default function Contributions() {
         setEvents(evs);
         setContributions(contribs);
       })
+      .catch((err) => {
+        console.error("Failed to load contributions:", err);
+      })
       .finally(() => setLoading(false));
   }, []);
 

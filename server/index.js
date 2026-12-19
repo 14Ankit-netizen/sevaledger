@@ -2,11 +2,15 @@ import { config } from "./config.js";
 import { createApp } from "./app.js";
 import { closeDb } from "./db/database.js";
 
-const app = createApp();
+const app = await createApp();
 
 const server = app.listen(config.port, config.host, () => {
   console.log(`${config.appName} API server listening on http://${config.host}:${config.port}`);
-  console.log(`SQLite database: ${config.databasePath}`);
+  console.log(
+    config.dbDriver === "sqlite"
+      ? `SQLite database: ${config.databasePath}`
+      : `Database driver: ${config.dbDriver}`
+  );
 });
 
 server.on("error", (err) => {
@@ -17,14 +21,12 @@ server.on("error", (err) => {
   } else {
     console.error("Server error:", err.message);
   }
-  closeDb();
-  process.exit(1);
+  Promise.resolve(closeDb()).finally(() => process.exit(1));
 });
 
 function shutdown() {
   server.close(() => {
-    closeDb();
-    process.exit(0);
+    Promise.resolve(closeDb()).finally(() => process.exit(0));
   });
 }
 

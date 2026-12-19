@@ -53,7 +53,13 @@ export default function Users() {
         // A backend refusal (for example the role changed mid-session) is a
         // permission problem, not a lost session — never a sign-in redirect.
         if (err?.status === 403) setDenied(true);
-        else throw err;
+        else {
+          toast({
+            title: "Could not load members",
+            description: err?.message || "Please try again.",
+            variant: "destructive",
+          });
+        }
       })
       .finally(() => setLoading(false));
   };

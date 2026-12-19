@@ -20,6 +20,7 @@ export const AuthProvider = ({ children }) => {
       setUser(currentUser);
       setIsAuthenticated(true);
       setAuthError(null);
+      return currentUser;
     } catch (error) {
       setUser(null);
       setIsAuthenticated(false);
@@ -31,7 +32,13 @@ export const AuthProvider = ({ children }) => {
           type: "user_not_registered",
           message: error?.message || "This account has no access to this app",
         });
+      } else if (error?.status === 503 || error?.status === 0 || error?.status === 404) {
+        setAuthError({
+          type: "backend_unavailable",
+          message: error?.message || "Backend service is unavailable.",
+        });
       }
+      return null;
     } finally {
       setIsLoadingAuth(false);
       setAuthChecked(true);
@@ -48,8 +55,8 @@ export const AuthProvider = ({ children }) => {
     } catch (appError) {
       console.error("App state check failed:", appError);
       setAuthError({
-        type: "unknown",
-        message: appError.message || "Failed to load app",
+        type: "backend_unavailable",
+        message: appError.message || "Failed to connect to server",
       });
       setIsLoadingAuth(false);
       setAuthChecked(true);
@@ -66,7 +73,7 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setIsAuthenticated(false);
     if (shouldRedirect) {
-      apiClient.auth.logout(window.location.pathname);
+      apiClient.auth.logout(window.location.pathname + window.location.search);
     } else {
       apiClient.auth.logout();
     }

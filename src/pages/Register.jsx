@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { apiClient } from "@/api/client";
 import MfaFlow from "@/components/MfaFlow";
 import { MfaScreen } from "@/components/MfaParts";
@@ -12,8 +12,10 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import AuthLayout from "@/components/AuthLayout";
 import { toast } from "@/components/ui/use-toast";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import { queryClientInstance } from "@/lib/query-client";
 
 export default function Register() {
+  const navigate = useNavigate();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -23,7 +25,7 @@ export default function Register() {
   const [showOtp, setShowOtp] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [challenge, setChallenge] = useState(null);
-  const { isAuthenticated, authChecked } = useAuth();
+  const { isAuthenticated, authChecked, checkUserAuth } = useAuth();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -64,7 +66,14 @@ export default function Register() {
           /* the account exists already — continue into the app */
         }
       }
-      window.location.href = safeReturnTo();
+      queryClientInstance.clear();
+      const target = safeReturnTo();
+      const signedInUser = await checkUserAuth();
+      if (signedInUser) {
+        navigate(target, { replace: true });
+      } else {
+        window.location.assign(target);
+      }
     } catch (err) {
       setError(err.message || "Invalid verification code");
     } finally {

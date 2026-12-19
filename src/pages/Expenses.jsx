@@ -50,6 +50,9 @@ export default function Expenses() {
         setEvents(evs);
         setExpenses(exps);
       })
+      .catch((err) => {
+        console.error("Failed to load expenses:", err);
+      })
       .finally(() => setLoading(false));
   }, []);
 

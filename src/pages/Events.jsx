@@ -66,6 +66,9 @@ export default function Events() {
         setContributions(contribs);
         setExpenses(exps);
       })
+      .catch((err) => {
+        console.error("Failed to load events:", err);
+      })
       .finally(() => setLoading(false));
   }, []);
 

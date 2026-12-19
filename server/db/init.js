@@ -1,6 +1,11 @@
 import { config } from "../config.js";
-import { getDb, closeDb } from "./database.js";
+import { closeDb, initDb } from "./database.js";
 
-getDb();
-closeDb();
-console.log(`SQLite database initialized at ${config.databasePath}`);
+await initDb();
+await closeDb();
+
+if (config.dbDriver === "sqlite") {
+  console.log(`SQLite database initialized at ${config.databasePath}`);
+} else {
+  console.log(`Database initialized (${config.dbDriver})`);
+}

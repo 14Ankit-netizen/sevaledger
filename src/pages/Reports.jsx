@@ -38,6 +38,9 @@ export default function Reports() {
         setContributions(contribs);
         setExpenses(exps);
       })
+      .catch((err) => {
+        console.error("Failed to load reports:", err);
+      })
       .finally(() => setLoading(false));
   }, []);
 

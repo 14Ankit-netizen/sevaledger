@@ -49,7 +49,7 @@ async function api(route, { method = "GET", body, token, isFormData = false } = 
 
 describe("SevaLedger Independent Backend & SQLite Integration", () => {
   before(async () => {
-    const app = createApp();
+    const app = await createApp();
     await new Promise((resolve) => {
       server = app.listen(0, "127.0.0.1", () => {
         const addr = server.address();
@@ -58,19 +58,26 @@ describe("SevaLedger Independent Backend & SQLite Integration", () => {
       });
     });
 
-    const db = getDb();
+    const db = await getDb();
     adminId = generateId();
     const now = new Date().toISOString();
     const adminHash = await hashPassword("AdminPass123!");
-    db.prepare(
+    await db.run(
       `INSERT INTO users (id, email, password_hash, full_name, display_name, role, email_verified, created_date, updated_date)
-       VALUES (?, ?, ?, ?, ?, 'admin', 1, ?, ?)`
-    ).run(adminId, "admin@sevaledger.test", adminHash, "Admin User", "Admin User", now, now);
+       VALUES (?, ?, ?, ?, ?, 'admin', 1, ?, ?)`,
+      adminId,
+      "admin@sevaledger.test",
+      adminHash,
+      "Admin User",
+      "Admin User",
+      now,
+      now
+    );
   });
 
   after(async () => {
     await new Promise((resolve) => server.close(resolve));
-    closeDb();
+    await closeDb();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -148,9 +155,12 @@ describe("SevaLedger Independent Backend & SQLite Integration", () => {
     // Retrieve OTP code hash check by inspecting test DB? Wait: otp_codes stores sha256(code),
     // so let's insert a known OTP code hash directly to verify verify-otp end-to-end.
     const { sha256 } = await import("../utils/crypto.js");
-    getDb()
-      .prepare("UPDATE otp_codes SET code_hash = ? WHERE email = ?")
-      .run(sha256("123456"), "member@sevaledger.test");
+    const db = await getDb();
+    await db.run(
+      "UPDATE otp_codes SET code_hash = ? WHERE email = ?",
+      sha256("123456"),
+      "member@sevaledger.test"
+    );
 
     const verify = await api("/api/auth/verify-otp", {
       method: "POST",
@@ -379,5 +389,26 @@ describe("SevaLedger Independent Backend & SQLite Integration", () => {
     });
     assert.equal(remainingExp.status, 200);
     assert.equal(remainingExp.data.amount, 600);
+  });
+
+  it("handles Vercel serverless wrapper and libsql file URL adapter cleanly", async () => {
+    const { default: vercelHandler } = await import("../../api/index.js");
+    const http = await import("node:http");
+    const serverlessSrv = http.createServer((req, res) => vercelHandler(req, res));
+    await new Promise((resolve) => serverlessSrv.listen(0, "127.0.0.1", resolve));
+    try {
+      const addr = serverlessSrv.address();
+      const url = `http://127.0.0.1:${addr.port}`;
+      const res = await fetch(`${url}/api/health`);
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.ok, true);
+      assert.equal(body.connected, true);
+
+      const settings = await fetch(`${url}/api/app/public-settings`);
+      assert.equal(settings.status, 200);
+    } finally {
+      await new Promise((resolve) => serverlessSrv.close(resolve));
+    }
   });
 });

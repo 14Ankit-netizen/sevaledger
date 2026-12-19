@@ -1,4 +1,4 @@
-import { getDb, closeDb } from "./database.js";
+import { closeDb, getDb } from "./database.js";
 import { generateId, hashPassword } from "../utils/crypto.js";
 
 const [, , emailArg, passwordArg, ...nameParts] = process.argv;
@@ -16,23 +16,43 @@ if (password.length < 8) {
   process.exit(1);
 }
 
-const db = getDb();
+const db = await getDb();
 const now = new Date().toISOString();
-const existing = db.prepare("SELECT id, role FROM users WHERE email = ?").get(email);
+const existing = await db
+  .get("SELECT id, role FROM users WHERE LOWER(email) = LOWER(?)", email);
 const passwordHash = await hashPassword(password);
 
 if (existing) {
-  db.prepare(
-    "UPDATE users SET role = 'admin', password_hash = ?, full_name = CASE WHEN full_name = '' THEN ? ELSE full_name END, display_name = CASE WHEN display_name = '' THEN ? ELSE display_name END, email_verified = 1, updated_date = ? WHERE id = ?"
-  ).run(passwordHash, fullName, fullName, now, existing.id);
-  console.log(`Updated existing account ${email} to Admin.`);
+  await db.run(
+    `UPDATE users
+     SET role = 'admin',
+         password_hash = ?,
+         full_name = CASE WHEN full_name = '' THEN ? ELSE full_name END,
+         display_name = CASE WHEN display_name = '' THEN ? ELSE display_name END,
+         email_verified = 1,
+         updated_date = ?
+     WHERE id = ?`,
+    passwordHash,
+    fullName,
+    fullName,
+    now,
+    existing.id
+  );
+  console.log(`Updated existing account ${email} to Admin (${db.driver}).`);
 } else {
   const id = generateId();
-  db.prepare(
+  await db.run(
     `INSERT INTO users (id, email, password_hash, full_name, display_name, role, avatar_uri, email_verified, created_date, updated_date)
-     VALUES (?, ?, ?, ?, ?, 'admin', '', 1, ?, ?)`
-  ).run(id, email, passwordHash, fullName, fullName, now, now);
-  console.log(`Created Admin account: ${email}`);
+     VALUES (?, ?, ?, ?, ?, 'admin', '', 1, ?, ?)`,
+    id,
+    email,
+    passwordHash,
+    fullName,
+    fullName,
+    now,
+    now
+  );
+  console.log(`Created Admin account: ${email} (${db.driver}).`);
 }
 
-closeDb();
+await closeDb();

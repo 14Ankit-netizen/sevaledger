@@ -137,9 +137,21 @@ export const apiClient = {
       }
     },
     redirectToLogin: (returnTo) => {
-      const target = returnTo
-        ? `/login?returnTo=${encodeURIComponent(new URL(returnTo, window.location.origin).pathname)}`
-        : "/login";
+      let targetPath = "";
+      if (returnTo) {
+        try {
+          const parsed = new URL(returnTo, window.location.origin);
+          if (parsed.origin === window.location.origin) {
+            targetPath = parsed.pathname + parsed.search;
+          }
+        } catch {
+          targetPath = "";
+        }
+      }
+      const target =
+        targetPath && targetPath !== "/"
+          ? `/login?returnTo=${encodeURIComponent(targetPath)}`
+          : "/login";
       window.location.assign(target);
     },
   },

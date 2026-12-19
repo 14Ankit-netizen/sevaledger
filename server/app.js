@@ -4,7 +4,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import { config, ROOT_DIR } from "./config.js";
-import { getDb } from "./db/database.js";
+import { getDb, initDb } from "./db/database.js";
 import { attachUser } from "./middleware/auth.js";
 import { errorHandler, requestLogger } from "./middleware/errorHandler.js";
 import authRouter from "./routes/auth.js";
@@ -12,35 +12,68 @@ import entitiesRouter from "./routes/entities.js";
 import functionsRouter from "./routes/functions.js";
 import filesRouter from "./routes/files.js";
 
-export function createApp() {
-  getDb();
+export async function createApp() {
+  try {
+    await initDb();
+  } catch (err) {
+    if (!config.isServerless) {
+      throw err;
+    }
+    console.error("[Database Init Notice]", err.message);
+  }
 
   const app = express();
   app.set("trust proxy", 1);
 
-  app.use(
+  app.use((req, res, next) => {
+    const host = req.get("host");
+    const proto = (req.get("x-forwarded-proto") || req.protocol || "https").split(",")[0].trim();
+    const selfOrigin = host ? `${proto}://${host}` : null;
+
     cors({
       origin(origin, callback) {
         if (!origin) return callback(null, true);
         const normalized = origin.replace(/\/+$/, "");
-        return callback(null, config.corsOrigins.includes(normalized));
+        if (normalized === selfOrigin || config.corsOrigins.includes(normalized)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
       },
       credentials: true,
-    })
-  );
+    })(req, res, next);
+  });
+
   app.use(express.json({ limit: "2mb" }));
   app.use(cookieParser());
   app.use(requestLogger);
   app.use(attachUser);
 
-  app.get("/api/health", (_req, res) => {
+  app.get("/api/health", async (_req, res) => {
     try {
-      const db = getDb();
-      db.prepare("SELECT 1 AS ok").get();
-      const { count } = db.prepare("SELECT COUNT(*) AS count FROM users").get();
-      res.json({ ok: true, database: "sqlite", connected: true, hasUsers: count > 0 });
+      if (!config.jwtSecretConfigured) {
+        return res.status(503).json({
+          ok: false,
+          database: config.dbDriver,
+          connected: false,
+          error: "JWT_SECRET is not configured in Environment Variables.",
+        });
+      }
+      const db = await getDb();
+      await db.get("SELECT 1 AS ok");
+      const countRow = await db.get("SELECT COUNT(*) AS count FROM users");
+      return res.json({
+        ok: true,
+        database: db.driver,
+        connected: true,
+        hasUsers: Number(countRow?.count || 0) > 0,
+      });
     } catch (err) {
-      res.status(503).json({ ok: false, database: "sqlite", connected: false, error: err.message });
+      return res.status(err?.status || 503).json({
+        ok: false,
+        database: config.dbDriver,
+        connected: false,
+        error: err.message,
+      });
     }
   });
 
@@ -57,9 +90,9 @@ export function createApp() {
   app.use("/api/functions", functionsRouter);
   app.use("/api/files", filesRouter);
 
-  // Serve built frontend in production
+  // Serve built frontend when running as a standalone Node server (not on Vercel CDN)
   const distDir = path.join(ROOT_DIR, "dist");
-  if (fs.existsSync(distDir)) {
+  if (!config.isVercel && fs.existsSync(distDir)) {
     app.use(express.static(distDir));
     app.use((req, res, next) => {
       if (req.method !== "GET" || req.path.startsWith("/api/")) return next();

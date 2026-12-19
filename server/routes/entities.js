@@ -71,7 +71,7 @@ function checkPermission(rule, user, row = null) {
   if (rule === "owner_or_admin") {
     if (user.role === "admin") return;
     if (row && row.created_by_id === user.id) return;
-    if (!row) return; // Filtered in SQL query
+    if (!row) return;
     throw new HttpError(403, "You do not have permission to access this record.");
   }
 }
@@ -132,7 +132,7 @@ function validateAndPick(cfg, body, isUpdate = false) {
 }
 
 // List / filter records
-router.get("/:entity", (req, res, next) => {
+router.get("/:entity", async (req, res, next) => {
   try {
     const entityName = req.params.entity;
     const cfg = getConfig(entityName);
@@ -166,7 +166,8 @@ router.get("/:entity", (req, res, next) => {
     const sql = `SELECT * FROM ${cfg.table} ${whereSql} ${orderBy} LIMIT ? OFFSET ?`;
     params.push(limit, offset);
 
-    const rows = getDb().prepare(sql).all(...params);
+    const db = await getDb();
+    const rows = await db.all(sql, ...params);
     const result = entityName === "User" ? rows.map(sanitizeUser) : rows;
     res.json(result);
   } catch (err) {
@@ -175,11 +176,12 @@ router.get("/:entity", (req, res, next) => {
 });
 
 // Get single record
-router.get("/:entity/:id", (req, res, next) => {
+router.get("/:entity/:id", async (req, res, next) => {
   try {
     const entityName = req.params.entity;
     const cfg = getConfig(entityName);
-    const row = getDb().prepare(`SELECT * FROM ${cfg.table} WHERE id = ?`).get(req.params.id);
+    const db = await getDb();
+    const row = await db.get(`SELECT * FROM ${cfg.table} WHERE id = ?`, req.params.id);
     if (!row) throw new HttpError(404, `${entityName} not found`);
     checkPermission(cfg.rls.read, req.user, row);
     res.json(entityName === "User" ? sanitizeUser(row) : row);
@@ -189,18 +191,17 @@ router.get("/:entity/:id", (req, res, next) => {
 });
 
 // Create record
-router.post("/:entity", (req, res, next) => {
+router.post("/:entity", async (req, res, next) => {
   try {
     const entityName = req.params.entity;
     const cfg = getConfig(entityName);
     checkPermission(cfg.rls.create, req.user);
 
     const data = validateAndPick(cfg, req.body || {}, false);
-    const db = getDb();
+    const db = await getDb();
 
-    // Verify referenced event exists for Contribution/Expense
     if ((entityName === "Contribution" || entityName === "Expense") && data.event_id) {
-      const ev = db.prepare("SELECT id FROM events WHERE id = ?").get(data.event_id);
+      const ev = await db.get("SELECT id FROM events WHERE id = ?", data.event_id);
       if (!ev) throw new HttpError(400, "Selected event does not exist.");
     }
 
@@ -210,8 +211,11 @@ router.post("/:entity", (req, res, next) => {
     const vals = [...Object.values(data), id, req.user.id, now, now];
     const placeholders = cols.map(() => "?").join(", ");
 
-    db.prepare(`INSERT INTO ${cfg.table} (${cols.join(", ")}) VALUES (${placeholders})`).run(...vals);
-    const created = db.prepare(`SELECT * FROM ${cfg.table} WHERE id = ?`).get(id);
+    await db.run(
+      `INSERT INTO ${cfg.table} (${cols.join(", ")}) VALUES (${placeholders})`,
+      ...vals
+    );
+    const created = await db.get(`SELECT * FROM ${cfg.table} WHERE id = ?`, id);
     res.status(201).json(created);
   } catch (err) {
     next(err);
@@ -219,19 +223,19 @@ router.post("/:entity", (req, res, next) => {
 });
 
 // Update record
-function handleUpdate(req, res, next) {
+async function handleUpdate(req, res, next) {
   try {
     const entityName = req.params.entity;
     const cfg = getConfig(entityName);
-    const db = getDb();
-    const existing = db.prepare(`SELECT * FROM ${cfg.table} WHERE id = ?`).get(req.params.id);
+    const db = await getDb();
+    const existing = await db.get(`SELECT * FROM ${cfg.table} WHERE id = ?`, req.params.id);
     if (!existing) throw new HttpError(404, `${entityName} not found`);
 
     checkPermission(cfg.rls.update, req.user, existing);
     const data = validateAndPick(cfg, req.body || {}, true);
 
     if ((entityName === "Contribution" || entityName === "Expense") && data.event_id) {
-      const ev = db.prepare("SELECT id FROM events WHERE id = ?").get(data.event_id);
+      const ev = await db.get("SELECT id FROM events WHERE id = ?", data.event_id);
       if (!ev) throw new HttpError(400, "Selected event does not exist.");
     }
 
@@ -244,8 +248,8 @@ function handleUpdate(req, res, next) {
     const sets = [...entries.map(([k]) => `${k} = ?`), "updated_date = ?"];
     const vals = [...entries.map(([, v]) => v), now, req.params.id];
 
-    db.prepare(`UPDATE ${cfg.table} SET ${sets.join(", ")} WHERE id = ?`).run(...vals);
-    const updated = db.prepare(`SELECT * FROM ${cfg.table} WHERE id = ?`).get(req.params.id);
+    await db.run(`UPDATE ${cfg.table} SET ${sets.join(", ")} WHERE id = ?`, ...vals);
+    const updated = await db.get(`SELECT * FROM ${cfg.table} WHERE id = ?`, req.params.id);
     res.json(updated);
   } catch (err) {
     next(err);
@@ -256,16 +260,16 @@ router.patch("/:entity/:id", handleUpdate);
 router.put("/:entity/:id", handleUpdate);
 
 // Delete record
-router.delete("/:entity/:id", (req, res, next) => {
+router.delete("/:entity/:id", async (req, res, next) => {
   try {
     const entityName = req.params.entity;
     const cfg = getConfig(entityName);
-    const db = getDb();
-    const existing = db.prepare(`SELECT * FROM ${cfg.table} WHERE id = ?`).get(req.params.id);
+    const db = await getDb();
+    const existing = await db.get(`SELECT * FROM ${cfg.table} WHERE id = ?`, req.params.id);
     if (!existing) throw new HttpError(404, `${entityName} not found`);
 
     checkPermission(cfg.rls.delete, req.user, existing);
-    db.prepare(`DELETE FROM ${cfg.table} WHERE id = ?`).run(req.params.id);
+    await db.run(`DELETE FROM ${cfg.table} WHERE id = ?`, req.params.id);
     res.json({ ok: true, id: req.params.id });
   } catch (err) {
     next(err);

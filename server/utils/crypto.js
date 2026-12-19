@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { promisify } from "node:util";
 import { config } from "../config.js";
+import { HttpError } from "../middleware/errorHandler.js";
 
 const scryptAsync = promisify(crypto.scrypt);
 
@@ -35,13 +36,25 @@ export function generateToken(bytes = 32) {
   return crypto.randomBytes(bytes).toString("base64url");
 }
 
+export function requireSigningSecret() {
+  if (!config.jwtSecretConfigured || !config.jwtSecret) {
+    throw new HttpError(
+      503,
+      "Server authentication secret is not configured. Set JWT_SECRET in Environment Variables."
+    );
+  }
+  return config.jwtSecret;
+}
+
 export function signPayload(payloadObj) {
+  const secret = requireSigningSecret();
   const payload = Buffer.from(JSON.stringify(payloadObj)).toString("base64url");
-  const sig = crypto.createHmac("sha256", config.jwtSecret).update(payload).digest("base64url");
+  const sig = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
   return `${payload}.${sig}`;
 }
 
 export function verifySignedPayload(token) {
+  if (!config.jwtSecretConfigured || !config.jwtSecret) return null;
   if (!token || typeof token !== "string" || !token.includes(".")) return null;
   const [payload, sig] = token.split(".");
   const expectedSig = crypto

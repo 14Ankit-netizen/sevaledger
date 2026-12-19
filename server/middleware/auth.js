@@ -13,33 +13,54 @@ export function extractToken(req) {
   return null;
 }
 
-export function attachUser(req, _res, next) {
+export async function attachUser(req, _res, next) {
   req.user = null;
   req.sessionId = null;
-  const token = extractToken(req);
-  if (!token) return next();
+  try {
+    const token = extractToken(req);
+    if (!token) return next();
 
-  const decoded = verifySignedPayload(token);
-  if (!decoded?.sid || !decoded?.uid) return next();
+    const decoded = verifySignedPayload(token);
+    if (!decoded?.sid || !decoded?.uid) return next();
 
-  const db = getDb();
-  const session = db
-    .prepare("SELECT id, user_id, expires_at FROM sessions WHERE id = ? AND token_hash = ?")
-    .get(decoded.sid, sha256(token));
+    const db = await getDb();
+    const session = await db.get(
+      "SELECT id, user_id, expires_at FROM sessions WHERE id = ? AND token_hash = ?",
+      decoded.sid,
+      sha256(token)
+    );
 
-  if (!session || new Date(session.expires_at).getTime() <= Date.now()) {
+    if (!session || new Date(session.expires_at).getTime() <= Date.now()) {
+      return next();
+    }
+
+    const user = await db.get("SELECT * FROM users WHERE id = ?", session.user_id);
+    if (!user) return next();
+
+    req.user = sanitizeUser(user);
+    req.sessionId = session.id;
     return next();
+  } catch (err) {
+    // Let unauthenticated public/health routes handle DB availability gracefully
+    if (err?.status === 503) {
+      req.authDbError = err;
+      return next();
+    }
+    return next(err);
   }
-
-  const user = db.prepare("SELECT * FROM users WHERE id = ?").get(session.user_id);
-  if (!user) return next();
-
-  req.user = sanitizeUser(user);
-  req.sessionId = session.id;
-  return next();
 }
 
 export function requireAuth(req, res, next) {
+  if (req.authDbError) {
+    return res.status(req.authDbError.status || 503).json({
+      error: req.authDbError.message,
+    });
+  }
+  if (!config.jwtSecretConfigured) {
+    return res.status(503).json({
+      error: "Server authentication secret is not configured. Set JWT_SECRET in Environment Variables.",
+    });
+  }
   if (!req.user) {
     return res.status(401).json({
       error: "Authentication required",
@@ -50,6 +71,11 @@ export function requireAuth(req, res, next) {
 }
 
 export function requireAdmin(req, res, next) {
+  if (req.authDbError) {
+    return res.status(req.authDbError.status || 503).json({
+      error: req.authDbError.message,
+    });
+  }
   if (!req.user) {
     return res.status(401).json({
       error: "Authentication required",

@@ -59,6 +59,9 @@ export default function Dashboard() {
         setContributions(contribs);
         setExpenses(exps);
       })
+      .catch((err) => {
+        console.error("Failed to load dashboard data:", err);
+      })
       .finally(() => setLoading(false));
   }, []);
 

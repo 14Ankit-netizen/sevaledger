@@ -43,6 +43,9 @@ export default function ContributionsSection({ eventId, onTotalChange }) {
     apiClient.entities.Contribution
       .filter({ event_id: eventId }, "-contribution_date", 500)
       .then(applyList)
+      .catch((err) => {
+        console.error("Failed to load contributions:", err);
+      })
       .finally(() => setLoading(false));
   };
 

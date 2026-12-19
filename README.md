@@ -75,7 +75,26 @@ To share **one database and one authentication server** across all teammates' la
 npm run dev:client
 ```
 
-## 6. Production Build & Execution
+## 6. Deploying to Vercel (Frontend + Serverless API + Shared Database)
+
+The repository includes [vercel.json](vercel.json) (SPA fallback + `/api/*` routing) and [api/index.js](api/index.js) (Express serverless handler).
+
+Because Vercel serverless functions have a read-only bundle and ephemeral `/tmp` filesystem, configure a persistent remote database in **Vercel → Project Settings → Environment Variables**:
+
+1. **Database** (choose one):
+   - **Turso (hosted SQLite, recommended):** Set `TURSO_DATABASE_URL` (`libsql://...`) and `TURSO_AUTH_TOKEN`.
+   - **PostgreSQL (Neon / Supabase / Vercel Postgres):** Connect via Vercel Storage or set `DATABASE_URL` / `POSTGRES_URL`.
+2. **Security:** Set `JWT_SECRET` to a random 64-character hex string and `NODE_ENV=production`.
+3. **Sync existing local data / create Admin in production:**
+   ```bash
+   # Push existing local app.db users & records into your remote DB:
+   npm run db:sync-remote -- "<TURSO_OR_POSTGRES_URL>" "<TURSO_TOKEN_IF_USED>"
+
+   # Or create a fresh Admin account directly in the remote DB:
+   TURSO_DATABASE_URL="..." TURSO_AUTH_TOKEN="..." npm run create-admin -- admin@example.com StrongPassword123 "Admin Name"
+   ```
+
+## 7. Production Build & Execution (Self-Hosted Node Server)
 
 Build the React frontend into `dist/` and start the Express server (which serves both `/api` and the built frontend):
 
@@ -84,7 +103,7 @@ npm run build
 npm start
 ```
 
-## 7. Checks & Tests
+## 8. Checks & Tests
 
 ```bash
 npm test
