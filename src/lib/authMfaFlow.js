@@ -1,4 +1,4 @@
-import { apiClient } from "@/api/client";
+import { apiClient, apiUrl } from "@/api/client";
 
 export class MfaError extends Error {
   constructor(message, status, retryAfter) {
@@ -12,16 +12,21 @@ export class MfaError extends Error {
 }
 
 async function request(suffix, { method = "POST", body, token, headers } = {}) {
-  const response = await fetch(`/api/auth/${suffix}`, {
-    method,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let response;
+  try {
+    response = await fetch(apiUrl(`/api/auth/${suffix}`), {
+      method,
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new MfaError("Unable to reach the backend server.", 0, null);
+  }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = result.error?.message || result.error || result.detail || "Something went wrong. Try again.";
@@ -69,7 +74,7 @@ export async function resumeMfa() {
 }
 
 export async function loadSignInOptions() {
-  const response = await fetch("/api/auth/login-info", { credentials: "include" });
+  const response = await fetch(apiUrl("/api/auth/login-info"), { credentials: "include" });
   if (!response.ok) throw new Error("Unable to load sign-in options");
   return response.json();
 }

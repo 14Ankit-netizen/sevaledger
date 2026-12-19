@@ -20,7 +20,11 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: config.appUrl,
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        const normalized = origin.replace(/\/+$/, "");
+        return callback(null, config.corsOrigins.includes(normalized));
+      },
       credentials: true,
     })
   );
@@ -30,7 +34,14 @@ export function createApp() {
   app.use(attachUser);
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, database: "sqlite" });
+    try {
+      const db = getDb();
+      db.prepare("SELECT 1 AS ok").get();
+      const { count } = db.prepare("SELECT COUNT(*) AS count FROM users").get();
+      res.json({ ok: true, database: "sqlite", connected: true, hasUsers: count > 0 });
+    } catch (err) {
+      res.status(503).json({ ok: false, database: "sqlite", connected: false, error: err.message });
+    }
   });
 
   app.get("/api/app/public-settings", (_req, res) => {

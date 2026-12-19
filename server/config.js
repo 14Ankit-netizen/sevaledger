@@ -28,12 +28,29 @@ function resolveLocalSecret() {
   return generated;
 }
 
+function parseOrigins(raw) {
+  return String(raw || "")
+    .split(",")
+    .map((entry) => entry.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+}
+
+const appUrls = parseOrigins(process.env.APP_URL || "http://localhost:5173");
+const corsOrigins = Array.from(
+  new Set([
+    ...appUrls,
+    ...parseOrigins(process.env.CORS_ORIGINS || ""),
+  ])
+);
+
 export const config = {
   nodeEnv: process.env.NODE_ENV || "development",
   isProd: (process.env.NODE_ENV || "development") === "production",
+  host: process.env.HOST || "0.0.0.0",
   port: Number(process.env.PORT || 3001),
   appName: process.env.APP_NAME || "SevaLedger",
-  appUrl: process.env.APP_URL || "http://localhost:5173",
+  appUrl: appUrls[0] || "http://localhost:5173",
+  corsOrigins,
   databasePath: path.resolve(ROOT_DIR, process.env.DATABASE_PATH || "./app.db"),
   uploadDir: path.resolve(ROOT_DIR, process.env.UPLOAD_DIR || "./uploads"),
   jwtSecret: resolveLocalSecret(),

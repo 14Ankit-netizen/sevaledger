@@ -61,7 +61,21 @@ Frontend dev server:
 npm run dev:client
 ```
 
-## 5. Production Build & Execution
+## 5. Team Collaboration (Connecting Multiple Laptops to One Shared Backend & Database)
+
+Because `app.db` (SQLite) is stored locally and excluded from Git (`.gitignore`), running the backend separately on each teammate's laptop creates isolated empty databases with no Admin account.
+
+To share **one database and one authentication server** across all teammates' laptops:
+
+1. Host the backend + persistent SQLite volume (`/data/app.db`, `/data/uploads`) on a shared server (for example Railway, Render with Persistent Disk, or a VPS), and create your Admin account(s) on that server (`npm run create-admin -- ...`).
+2. On the shared backend, set `APP_URL` to your deployed URL and include any allowed teammate local dev origins in `CORS_ORIGINS` (for example `http://localhost:5173,http://localhost:5174`).
+3. Teammates can either open the hosted URL directly **or** run only the frontend locally against the shared backend by setting `VITE_API_PROXY_TARGET=https://your-shared-backend.example.com` (or `VITE_API_BASE_URL=...`) in `.env` and running:
+
+```bash
+npm run dev:client
+```
+
+## 6. Production Build & Execution
 
 Build the React frontend into `dist/` and start the Express server (which serves both `/api` and the built frontend):
 
@@ -70,7 +84,7 @@ npm run build
 npm start
 ```
 
-## 6. Checks & Tests
+## 7. Checks & Tests
 
 ```bash
 npm test

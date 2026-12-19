@@ -4,6 +4,14 @@ import {
   setAccessToken,
 } from "@/lib/app-params";
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+
+export function apiUrl(path) {
+  if (!path) return API_BASE_URL;
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 /**
  * @param {string} path
  * @param {{ method?: string, body?: any, headers?: Record<string, string>, isFormData?: boolean }} [options]
@@ -19,17 +27,42 @@ async function apiRequest(path, { method = "GET", body, headers = {}, isFormData
     reqHeaders.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(path, {
-    method,
-    credentials: "include",
-    headers: reqHeaders,
-    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
-  });
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
+  let response;
+  try {
+    response = await fetch(apiUrl(path), {
+      method,
+      credentials: "include",
+      headers: reqHeaders,
+      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+    });
+  } catch {
     /** @type {any} */
-    const err = new Error(data.error || data.detail || `Request failed (${response.status})`);
+    const err = new Error(
+      "Unable to reach the backend server. Ensure the backend API is running and accessible."
+    );
+    err.status = 0;
+    throw err;
+  }
+
+  const text = await response.text();
+  let data = {};
+  let parsedJson = false;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+      parsedJson = true;
+    } catch {
+      data = {};
+    }
+  }
+
+  if (!response.ok) {
+    const fallbackMessage =
+      !parsedJson && response.status >= 500
+        ? "Backend API server is unreachable or returned an invalid response."
+        : `Request failed (${response.status})`;
+    /** @type {any} */
+    const err = new Error(data.error || data.detail || fallbackMessage);
     err.status = response.status;
     err.data = data;
     err.response = { status: response.status, data };
@@ -110,7 +143,7 @@ export const apiClient = {
       window.location.assign(target);
     },
     loginWithProvider: (provider, returnTo = "/dashboard") => {
-      const url = `/api/auth/${encodeURIComponent(provider)}/login?returnTo=${encodeURIComponent(returnTo)}`;
+      const url = apiUrl(`/api/auth/${encodeURIComponent(provider)}/login?returnTo=${encodeURIComponent(returnTo)}`);
       window.location.assign(url);
     },
   },
@@ -139,11 +172,16 @@ export const apiClient = {
           isFormData: true,
         });
       },
-      CreateFileSignedUrl: ({ file_uri, expires_in = 3600 }) =>
-        apiRequest("/api/files/signed-url", {
+      CreateFileSignedUrl: async ({ file_uri, expires_in = 3600 }) => {
+        const result = await apiRequest("/api/files/signed-url", {
           method: "POST",
           body: { file_uri, expires_in },
-        }),
+        });
+        if (result?.signed_url && result.signed_url.startsWith("/")) {
+          return { ...result, signed_url: apiUrl(result.signed_url) };
+        }
+        return result;
+      },
     },
   },
 };

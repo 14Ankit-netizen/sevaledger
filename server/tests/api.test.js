@@ -10,6 +10,8 @@ process.env.NODE_ENV = "test";
 process.env.DATABASE_PATH = path.join(tmpDir, "test-app.db");
 process.env.UPLOAD_DIR = path.join(tmpDir, "uploads");
 process.env.JWT_SECRET = "test-secret-key-at-least-32-characters-long";
+process.env.APP_URL = "https://sevaledger.example.com";
+process.env.CORS_ORIGINS = "http://localhost:5173,http://localhost:5174";
 
 const { createApp } = await import("../app.js");
 const { getDb, closeDb } = await import("../db/database.js");
@@ -72,15 +74,61 @@ describe("SevaLedger Independent Backend & SQLite Integration", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("serves health and public settings", async () => {
+  it("serves health with SQLite check, public settings, and multi-origin CORS", async () => {
     const health = await api("/api/health");
     assert.equal(health.status, 200);
     assert.equal(health.data.ok, true);
     assert.equal(health.data.database, "sqlite");
+    assert.equal(health.data.connected, true);
+    assert.equal(health.data.hasUsers, true);
 
     const settings = await api("/api/app/public-settings");
     assert.equal(settings.status, 200);
     assert.equal(settings.data.name, "SevaLedger");
+
+    // Allowed teammate origin receives CORS headers
+    const allowedOriginRes = await fetch(`${baseUrl}/api/app/public-settings`, {
+      headers: { Origin: "http://localhost:5174" },
+    });
+    assert.equal(
+      allowedOriginRes.headers.get("access-control-allow-origin"),
+      "http://localhost:5174"
+    );
+    assert.equal(allowedOriginRes.headers.get("access-control-allow-credentials"), "true");
+
+    // Untrusted origin does not receive Allow-Origin
+    const blockedOriginRes = await fetch(`${baseUrl}/api/app/public-settings`, {
+      headers: { Origin: "https://untrusted.example.com" },
+    });
+    assert.equal(blockedOriginRes.headers.get("access-control-allow-origin"), null);
+  });
+
+  it("enforces Admin password verification and authenticates Admin role via cookie and Bearer", async () => {
+    const badLogin = await api("/api/auth/login", {
+      method: "POST",
+      body: { email: "admin@sevaledger.test", password: "WrongPassword!" },
+    });
+    assert.equal(badLogin.status, 401);
+
+    const goodLogin = await api("/api/auth/login", {
+      method: "POST",
+      body: { email: "admin@sevaledger.test", password: "AdminPass123!" },
+    });
+    assert.equal(goodLogin.status, 200);
+    assert.equal(goodLogin.data.user.role, "admin");
+    assert.ok(goodLogin.data.access_token);
+
+    const setCookie = goodLogin.headers.get("set-cookie");
+    assert.ok(setCookie && setCookie.includes("sevaledger_session="));
+    const cookieHeader = setCookie.split(";")[0];
+
+    const meCookie = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: cookieHeader },
+    });
+    assert.equal(meCookie.status, 200);
+    const meJson = await meCookie.json();
+    assert.equal(meJson.role, "admin");
+    assert.equal(meJson.email, "admin@sevaledger.test");
   });
 
   it("registers a Normal User via OTP, logs in, and updates profile", async () => {
