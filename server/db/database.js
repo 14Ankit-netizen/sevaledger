@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createClient as createLibsqlClient } from "@libsql/client/web";
 import { config } from "../config.js";
 import { HttpError } from "../middleware/errorHandler.js";
 import { runMigrations } from "./schema.js";
@@ -71,8 +72,7 @@ async function createSqliteAdapter(targetPath) {
 }
 
 async function createLibsqlAdapter(url, authToken) {
-  const { createClient } = await import("@libsql/client/web");
-  const client = createClient({
+  const client = createLibsqlClient({
     url,
     authToken: authToken || undefined,
   });
@@ -94,6 +94,9 @@ async function createLibsqlAdapter(url, authToken) {
     },
     async exec(sql) {
       await client.execute(sql);
+    },
+    async execBatch(statements) {
+      await client.batch(statements, "write");
     },
     async close() {
       client.close();

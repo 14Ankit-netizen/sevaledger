@@ -260,8 +260,12 @@ const POSTGRES_STATEMENTS = [
 
 export async function runMigrations(db) {
   const statements = db.driver === "postgres" ? POSTGRES_STATEMENTS : SQLITE_STATEMENTS;
-  for (const sql of statements) {
-    await db.exec(sql);
+  if (typeof db.execBatch === "function") {
+    await db.execBatch(statements);
+  } else {
+    for (const sql of statements) {
+      await db.exec(sql);
+    }
   }
 
   if (db.driver !== "postgres") {

@@ -388,7 +388,12 @@ router.post("/logout", async (req, res, next) => {
       const db = await getDb();
       await db.run("DELETE FROM sessions WHERE id = ?", req.sessionId);
     }
-    res.clearCookie(config.cookieName, { path: "/" });
+    res.clearCookie(config.cookieName, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isHttpsRequest(req),
+      path: "/",
+    });
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -672,7 +677,12 @@ router.post("/mfa/trusted-devices/clear", async (req, res, next) => {
     }
     const db = await getDb();
     await db.run("DELETE FROM mfa_trusted_devices WHERE user_id = ?", user.id);
-    res.clearCookie(config.trustedDeviceCookieName, { path: "/" });
+    res.clearCookie(config.trustedDeviceCookieName, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isHttpsRequest(req),
+      path: "/",
+    });
     const mfaManagementToken = await rotateMfaChallenge(challenge.id);
     res.json({ ok: true, mfa_management_token: mfaManagementToken });
   } catch (err) {
