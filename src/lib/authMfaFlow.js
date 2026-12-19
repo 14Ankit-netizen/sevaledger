@@ -79,16 +79,6 @@ export async function loadSignInOptions() {
   return response.json();
 }
 
-export async function signInWithProvider(provider, returnTo) {
-  const info = await loadSignInOptions();
-  if (provider === "google" && !info.auth_config?.enable_google_login) {
-    throw new Error(
-      "Google sign-in is not configured on this server. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env, or log in with email and password."
-    );
-  }
-  return apiClient.auth.loginWithProvider(provider, returnTo);
-}
-
 export function finishSignIn(accessToken, returnTo) {
   if (accessToken) {
     apiClient.auth.setToken(accessToken);

@@ -21,7 +21,7 @@ Copy `.env.example` to `.env` and adjust values as needed:
 cp .env.example .env
 ```
 
-> **Note:** In local development, if `SMTP_HOST` is not configured, registration verification OTP codes and password-reset links are printed directly in the backend server terminal. Google sign-in activates automatically when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are provided.
+> **Note:** In local development, if `SMTP_HOST` is not configured, registration verification OTP codes and password-reset links are printed directly in the backend server terminal.
 
 ## 3. Database Setup (SQLite)
 

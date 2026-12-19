@@ -65,11 +65,5 @@ export const config = {
     pass: process.env.SMTP_PASS || "",
     from: process.env.SMTP_FROM || "SevaLedger <no-reply@sevaledger.local>",
   },
-  google: {
-    clientId: process.env.GOOGLE_CLIENT_ID || "",
-    clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-    redirectUri:
-      process.env.GOOGLE_REDIRECT_URI || "http://localhost:3001/api/auth/google/callback",
-  },
   mfaPolicy: process.env.MFA_POLICY || "optional",
 };

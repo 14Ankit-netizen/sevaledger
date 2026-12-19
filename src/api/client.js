@@ -142,10 +142,6 @@ export const apiClient = {
         : "/login";
       window.location.assign(target);
     },
-    loginWithProvider: (provider, returnTo = "/dashboard") => {
-      const url = apiUrl(`/api/auth/${encodeURIComponent(provider)}/login?returnTo=${encodeURIComponent(returnTo)}`);
-      window.location.assign(url);
-    },
   },
   entities: {
     Event: createEntityClient("Event"),

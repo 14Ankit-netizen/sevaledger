@@ -86,6 +86,13 @@ describe("SevaLedger Independent Backend & SQLite Integration", () => {
     assert.equal(settings.status, 200);
     assert.equal(settings.data.name, "SevaLedger");
 
+    // Verify Google login is permanently removed
+    const loginInfo = await api("/api/auth/login-info");
+    assert.equal(loginInfo.status, 200);
+    assert.equal(loginInfo.data.auth_config.enable_google_login, false);
+    const googleRoute = await api("/api/auth/google/login");
+    assert.equal(googleRoute.status, 404);
+
     // Allowed teammate origin receives CORS headers
     const allowedOriginRes = await fetch(`${baseUrl}/api/app/public-settings`, {
       headers: { Origin: "http://localhost:5174" },

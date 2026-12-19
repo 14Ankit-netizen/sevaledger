@@ -3,22 +3,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, Lock, Mail } from "lucide-react";
-import GoogleIcon from "@/components/GoogleIcon";
 import MfaFlow from "@/components/MfaFlow";
 import MfaManage from "@/components/MfaManage";
 import { MfaHeader, MfaNotice, MfaScreen, useAppInfo } from "@/components/MfaParts";
-import { finishSignIn, resumeMfa, signInToManageMfa, signInWithProvider } from "@/lib/authMfaFlow";
+import { finishSignIn, resumeMfa, signInToManageMfa } from "@/lib/authMfaFlow";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
-const PROVIDERS = [
-  { id: "google", flag: "enable_google_login", name: "Google" },
-  { id: "microsoft", flag: "enable_microsoft_login", name: "Microsoft" },
-  { id: "facebook", flag: "enable_facebook_login", name: "Facebook" },
-  { id: "apple", flag: "enable_apple_login", name: "Apple" },
-];
-
-// /mfa: finishes a Google, Microsoft, Facebook, Apple or SSO sign-in that needs a second step
-// (?mfa_code=…), and opened directly it is the two-factor authentication settings page.
+// /mfa: two-factor authentication verification and settings page.
 export default function Mfa() {
   const returnTo = safeReturnTo();
   const [challenge, setChallenge] = useState(null);
@@ -48,13 +39,13 @@ export default function Mfa() {
     <MfaScreen>
       {managing ? <MfaManage session={managing} returnTo={returnTo} />
         : challenge ? <MfaFlow challenge={challenge} returnTo={returnTo} onManage={setManaging} />
-        : <ConfirmIdentity returnTo={returnTo} onChallenge={setChallenge} initialError={error} />}
+        : <ConfirmIdentity onChallenge={setChallenge} initialError={error} />}
     </MfaScreen>
   );
 }
 
 // Changing two-factor settings starts with a fresh sign-in, then a code from an enrolled method.
-function ConfirmIdentity({ returnTo, onChallenge, initialError }) {
+function ConfirmIdentity({ onChallenge, initialError }) {
   const info = useAppInfo();
   const options = info ? info.auth_config || {} : null;
   const [email, setEmail] = useState("");
@@ -74,9 +65,6 @@ function ConfirmIdentity({ returnTo, onChallenge, initialError }) {
     }
   };
 
-  const withProvider = (provider) => signInWithProvider(provider, returnTo, { manage: true }).catch(setError);
-  const providers = options ? PROVIDERS.filter((provider) => options[provider.flag] ?? provider.id === "google") : [];
-
   return (
     <>
       <MfaHeader title={info && `Welcome to ${info.name || "the app"}`} description="Sign in to continue" />
@@ -84,17 +72,6 @@ function ConfirmIdentity({ returnTo, onChallenge, initialError }) {
       {!options && !error && <Loader2 className="mx-auto w-6 h-6 animate-spin text-muted-foreground" />}
       {options && (
         <div className="space-y-4">
-          {providers.map((provider) => (
-            <Button key={provider.id} variant="outline" className="w-full h-12 text-sm font-medium" onClick={() => withProvider(provider.id)}>
-              {provider.id === "google" && <GoogleIcon className="w-5 h-5 mr-2" />}
-              Continue with {provider.name}
-            </Button>
-          ))}
-          {(options.enable_sso_login || options.use_workspace_sso) && (
-            <Button variant="outline" className="w-full h-12 text-sm font-medium" onClick={() => withProvider("sso")}>
-              Continue with SSO
-            </Button>
-          )}
           {options.enable_username_password && (
             <form onSubmit={submit} className="space-y-4">
               <div className="space-y-2">

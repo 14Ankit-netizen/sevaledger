@@ -148,7 +148,7 @@ router.get("/login-info", (_req, res) => {
     auth_config: {
       mfa_policy: config.mfaPolicy,
       enable_username_password: true,
-      enable_google_login: Boolean(config.google.clientId && config.google.clientSecret),
+      enable_google_login: false,
       enable_microsoft_login: false,
       enable_facebook_login: false,
       enable_apple_login: false,
@@ -616,73 +616,6 @@ router.post("/mfa/sms/verify", (_req, _res, next) => {
 
 router.post("/mfa/resend", (_req, _res, next) => {
   next(new HttpError(501, "SMS MFA is not configured."));
-});
-
-// Google OAuth 2.0 (only active when GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET are set)
-router.get("/google/login", (req, res) => {
-  if (!config.google.clientId || !config.google.clientSecret) {
-    return res
-      .status(501)
-      .json({ error: "Google sign-in requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env." });
-  }
-  const returnTo = typeof req.query.returnTo === "string" ? req.query.returnTo : "/dashboard";
-  const state = signPayload({ returnTo, exp: Date.now() + 10 * 60 * 1000 });
-  const params = new URLSearchParams({
-    client_id: config.google.clientId,
-    redirect_uri: config.google.redirectUri,
-    response_type: "code",
-    scope: "openid email profile",
-    state,
-  });
-  return res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
-});
-
-router.get("/google/callback", async (req, res) => {
-  if (!config.google.clientId || !config.google.clientSecret) {
-    return res.redirect("/login");
-  }
-  try {
-    const code = String(req.query.code || "");
-    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        code,
-        client_id: config.google.clientId,
-        client_secret: config.google.clientSecret,
-        redirect_uri: config.google.redirectUri,
-        grant_type: "authorization_code",
-      }),
-    });
-    const tokenData = await tokenRes.json();
-    if (!tokenRes.ok || !tokenData.access_token) {
-      return res.redirect("/login");
-    }
-
-    const userRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-      headers: { Authorization: `Bearer ${tokenData.access_token}` },
-    });
-    const profile = await userRes.json();
-    const email = String(profile.email || "").trim().toLowerCase();
-    if (!email) return res.redirect("/login");
-
-    const db = getDb();
-    let user = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
-    const now = new Date().toISOString();
-    if (!user) {
-      const id = generateId();
-      const randomPassHash = await hashPassword(generateToken(32));
-      db.prepare(
-        `INSERT INTO users (id, email, password_hash, full_name, display_name, role, avatar_uri, email_verified, created_date, updated_date)
-         VALUES (?, ?, ?, ?, ?, 'user', '', 1, ?, ?)`
-      ).run(id, email, randomPassHash, profile.name || "", profile.name || "", now, now);
-      user = db.prepare("SELECT * FROM users WHERE id = ?").get(id);
-    }
-    issueSession(res, user);
-    return res.redirect("/dashboard");
-  } catch {
-    return res.redirect("/login");
-  }
 });
 
 export default router;
