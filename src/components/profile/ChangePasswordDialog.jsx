@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useToast } from "@/components/ui/use-toast";
 import { Loader2 } from "lucide-react";
 
 // Uses Base44's own password change, which verifies the current password first.
@@ -20,6 +21,7 @@ export default function ChangePasswordDialog({ open, onOpenChange, user }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const { toast } = useToast();
 
   useEffect(() => {
     if (!open) return;
@@ -47,6 +49,10 @@ export default function ChangePasswordDialog({ open, onOpenChange, user }) {
         userId: user.id,
         currentPassword,
         newPassword,
+      });
+      toast({
+        title: "Password changed successfully",
+        description: "Your password has been updated.",
       });
       onOpenChange(false);
     } catch (err) {
@@ -102,7 +108,7 @@ export default function ChangePasswordDialog({ open, onOpenChange, user }) {
           </div>
 
           {error && (
-            <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
+            <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
           )}
 
           <DialogFooter>

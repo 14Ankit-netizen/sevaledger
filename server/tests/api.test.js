@@ -453,6 +453,85 @@ describe("SevaLedger Independent Backend & SQLite Integration", () => {
     assert.equal(remainingExp.data.amount, 600);
   });
 
+  it("verifies current password and succeeds silently without SMTP on password change and reset", async () => {
+    const reg = await api("/api/auth/register", {
+      method: "POST",
+      body: {
+        full_name: "Password Tester",
+        email: "pwchange@sevaledger.test",
+        password: "OldPassword123!",
+      },
+    });
+    assert.equal(reg.status, 201);
+    const token = reg.data.access_token;
+
+    const unauth = await api("/api/auth/change-password", {
+      method: "POST",
+      body: { currentPassword: "OldPassword123!", newPassword: "NewPassword123!" },
+    });
+    assert.equal(unauth.status, 401);
+
+    const wrongCurrent = await api("/api/auth/change-password", {
+      method: "POST",
+      token,
+      body: { currentPassword: "WrongPassword!", newPassword: "NewPassword123!" },
+    });
+    assert.equal(wrongCurrent.status, 400);
+
+    const weakNew = await api("/api/auth/change-password", {
+      method: "POST",
+      token,
+      body: { currentPassword: "OldPassword123!", newPassword: "short" },
+    });
+    assert.equal(weakNew.status, 400);
+
+    const changed = await api("/api/auth/change-password", {
+      method: "POST",
+      token,
+      body: { currentPassword: "OldPassword123!", newPassword: "NewPassword123!" },
+    });
+    assert.equal(changed.status, 200);
+    assert.equal(changed.data.ok, true);
+
+    const loginOld = await api("/api/auth/login", {
+      method: "POST",
+      body: { email: "pwchange@sevaledger.test", password: "OldPassword123!" },
+    });
+    assert.equal(loginOld.status, 401);
+
+    const loginNew = await api("/api/auth/login", {
+      method: "POST",
+      body: { email: "pwchange@sevaledger.test", password: "NewPassword123!" },
+    });
+    assert.equal(loginNew.status, 200);
+
+    // Password reset succeeds cleanly when SMTP is unconfigured
+    const { generateToken, sha256 } = await import("../utils/crypto.js");
+    const db = await getDb();
+    const rawReset = generateToken(24);
+    await db.run(
+      `INSERT INTO password_resets (id, user_id, token_hash, expires_at, used, created_date)
+       VALUES (?, ?, ?, ?, 0, ?)`,
+      generateId(),
+      reg.data.user.id,
+      sha256(rawReset),
+      new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      new Date().toISOString()
+    );
+    const resetRes = await api("/api/auth/reset-password", {
+      method: "POST",
+      body: { resetToken: rawReset, newPassword: "ResetPassword123!" },
+    });
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetRes.data.ok, true);
+
+    const loginReset = await api("/api/auth/login", {
+      method: "POST",
+      body: { email: "pwchange@sevaledger.test", password: "ResetPassword123!" },
+    });
+    assert.equal(loginReset.status, 200);
+  });
+
   it("handles Vercel serverless wrapper and libsql file URL adapter cleanly", async () => {
     const { default: vercelHandler } = await import("../../api/index.js");
     const http = await import("node:http");

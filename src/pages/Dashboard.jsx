@@ -23,7 +23,16 @@ import {
 } from "lucide-react";
 import { summarise } from "@/lib/finance";
 import { formatCurrency, formatDate } from "@/lib/format";
+import { useAuth } from "@/lib/AuthContext";
 import usePermissions from "@/hooks/use-permissions";
+
+function getDashboardName(user) {
+  const name = (user?.display_name || user?.full_name || "").trim();
+  if (name) return name;
+  const email = String(user?.email || "").trim();
+  const emailPrefix = email.split("@")[0].trim();
+  return emailPrefix || "User";
+}
 
 const greetingFor = (hour) => {
   if (hour < 12) return "Good morning";
@@ -45,7 +54,9 @@ export default function Dashboard() {
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const { user } = useAuth();
   const { isAdmin, canManageEvents } = usePermissions();
+  const dashboardName = getDashboardName(user);
 
   const load = useCallback((showSpinner = true) => {
     if (showSpinner) setLoading(true);
@@ -144,7 +155,8 @@ export default function Dashboard() {
       <PullToRefresh onRefresh={() => load(false)}>
         <PageHeader
           eyebrow={greetingFor(new Date().getHours())}
-          title={isAdmin ? "Admin Dashboard" : "Normal User Dashboard"}
+          title={`Welcome back, ${dashboardName}`}
+          titleClassName="truncate"
           description={
             isAdmin
               ? "A clear view of your events, contributions and community funds, with full management controls."

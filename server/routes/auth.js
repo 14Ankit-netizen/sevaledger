@@ -16,9 +16,19 @@ import {
   signPayload,
   verifyPassword,
 } from "../utils/crypto.js";
-import { sendEmail } from "../utils/mailer.js";
+import { sendEmail, sendEmailIfConfigured } from "../utils/mailer.js";
 
 const router = Router();
+
+async function notifyPasswordChanged(email) {
+  if (!email) return;
+  await sendEmailIfConfigured({
+    to: email,
+    subject: `${config.appName} — Your password was changed`,
+    text: `Your ${config.appName} account password was changed. If you did not make this change, please contact an administrator or reset your password immediately.`,
+    html: `<p>Your ${config.appName} account password was changed.</p><p>If you did not make this change, please contact an administrator or reset your password immediately.</p>`,
+  });
+}
 
 const registerRateLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -404,6 +414,7 @@ router.post("/change-password", requireAuth, async (req, res, next) => {
       new Date().toISOString(),
       req.user.id
     );
+    await notifyPasswordChanged(user.email);
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -472,6 +483,9 @@ router.post("/reset-password", async (req, res, next) => {
     );
     await db.run("UPDATE password_resets SET used = 1 WHERE id = ?", resetRow.id);
     await db.run("DELETE FROM sessions WHERE user_id = ?", resetRow.user_id);
+
+    const user = await db.get("SELECT email FROM users WHERE id = ?", resetRow.user_id);
+    await notifyPasswordChanged(user?.email);
 
     res.json({ ok: true });
   } catch (err) {

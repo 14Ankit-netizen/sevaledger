@@ -32,3 +32,27 @@ export async function sendEmail({ to, subject, text, html }) {
   });
   return { delivered: true, preview: false };
 }
+
+/**
+ * Sends a notification email only when SMTP is configured, skipping silently otherwise
+ * and catching delivery errors so notification failures never abort primary mutations.
+ */
+export async function sendEmailIfConfigured({ to, subject, text, html }) {
+  const mailer = getTransporter();
+  if (!mailer) {
+    return { delivered: false, skipped: true };
+  }
+  try {
+    await mailer.sendMail({
+      from: config.smtp.from,
+      to,
+      subject,
+      text,
+      html,
+    });
+    return { delivered: true, skipped: false };
+  } catch (err) {
+    console.error("[Email Notice] Failed to deliver notification email:", err.message);
+    return { delivered: false, skipped: false };
+  }
+}
