@@ -145,32 +145,94 @@ describe("SevaLedger Independent Backend & SQLite Integration", () => {
     assert.equal(meJson.email, "admin@sevaledger.test");
   });
 
-  it("registers a Normal User via OTP, logs in, and updates profile", async () => {
+  it("registers a Normal User directly, logs in immediately, prevents role escalation, and rate-limits", async () => {
+    const missingName = await api("/api/auth/register", {
+      method: "POST",
+      body: { full_name: "   ", email: "bad@sevaledger.test", password: "MemberPass123!" },
+    });
+    assert.equal(missingName.status, 400);
+
+    const shortPw = await api("/api/auth/register", {
+      method: "POST",
+      body: { full_name: "Seva Member", email: "member@sevaledger.test", password: "short" },
+    });
+    assert.equal(shortPw.status, 400);
+
     const reg = await api("/api/auth/register", {
       method: "POST",
-      body: { email: "member@sevaledger.test", password: "MemberPass123!" },
+      body: {
+        full_name: "Seva Member",
+        email: "member@sevaledger.test",
+        password: "MemberPass123!",
+        role: "admin",
+      },
     });
-    assert.equal(reg.status, 200);
+    assert.equal(reg.status, 201);
+    assert.ok(reg.data.access_token);
+    assert.equal(reg.data.user.role, "user");
+    assert.equal(reg.data.user.full_name, "Seva Member");
+    assert.equal(reg.data.user.display_name, "Seva Member");
+    assert.equal(reg.data.user.email_verified, true);
+    const setCookie = reg.headers.get("set-cookie");
+    assert.ok(setCookie && setCookie.includes("sevaledger_session="));
 
-    // Retrieve OTP code hash check by inspecting test DB? Wait: otp_codes stores sha256(code),
-    // so let's insert a known OTP code hash directly to verify verify-otp end-to-end.
-    const { sha256 } = await import("../utils/crypto.js");
+    userToken = reg.data.access_token;
+    userId = reg.data.user.id;
+
+    // Duplicate email is rejected
+    const duplicate = await api("/api/auth/register", {
+      method: "POST",
+      body: {
+        full_name: "Duplicate Member",
+        email: "MEMBER@sevaledger.test",
+        password: "MemberPass123!",
+      },
+    });
+    assert.equal(duplicate.status, 409);
+
+    // No registration OTP record is created and legacy OTP routes are gone
     const db = await getDb();
-    await db.run(
-      "UPDATE otp_codes SET code_hash = ? WHERE email = ?",
-      sha256("123456"),
+    const otpRow = await db.get(
+      "SELECT id FROM otp_codes WHERE LOWER(email) = LOWER(?) AND purpose = 'register'",
       "member@sevaledger.test"
     );
+    assert.equal(otpRow, null);
 
-    const verify = await api("/api/auth/verify-otp", {
+    const oldVerify = await api("/api/auth/verify-otp", {
       method: "POST",
       body: { email: "member@sevaledger.test", otpCode: "123456" },
     });
-    assert.equal(verify.status, 201);
-    assert.ok(verify.data.access_token);
-    assert.equal(verify.data.user.role, "user");
-    userToken = verify.data.access_token;
-    userId = verify.data.user.id;
+    assert.equal(oldVerify.status, 404);
+
+    const oldResend = await api("/api/auth/resend-otp", {
+      method: "POST",
+      body: { email: "member@sevaledger.test" },
+    });
+    assert.equal(oldResend.status, 404);
+
+    // Rate limiting enforces 429 after exceeding allowed attempts per IP
+    const rateIp = "203.0.113.55";
+    for (let i = 0; i < 15; i += 1) {
+      const attempt = await fetch(`${baseUrl}/api/auth/register`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Forwarded-For": rateIp,
+        },
+        body: JSON.stringify({ full_name: "Tester", email: "invalid", password: "short" }),
+      });
+      assert.equal(attempt.status, 400);
+    }
+    const throttled = await fetch(`${baseUrl}/api/auth/register`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": rateIp,
+      },
+      body: JSON.stringify({ full_name: "Tester", email: "invalid", password: "short" }),
+    });
+    assert.equal(throttled.status, 429);
+    assert.ok(throttled.headers.get("retry-after"));
 
     const updated = await api("/api/auth/me", {
       method: "PATCH",

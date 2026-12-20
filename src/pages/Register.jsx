@@ -8,9 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UserPlus, UserRound, Mail, Lock, Loader2 } from "lucide-react";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import AuthLayout from "@/components/AuthLayout";
-import { toast } from "@/components/ui/use-toast";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { queryClientInstance } from "@/lib/query-client";
 
@@ -22,34 +20,32 @@ export default function Register() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [showOtp, setShowOtp] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
   const [challenge, setChallenge] = useState(null);
   const { isAuthenticated, authChecked, checkUserAuth } = useAuth();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    const trimmedName = fullName.trim();
+    if (!trimmedName) {
+      setError("Please enter your full name");
+      return;
+    }
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      return;
+    }
     if (password !== confirmPassword) {
       setError("Passwords do not match");
       return;
     }
     setLoading(true);
     try {
-      await apiClient.auth.register({ email, password });
-      setShowOtp(true);
-    } catch (err) {
-      setError(err.message || "Registration failed");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerify = async () => {
-    setError("");
-    setLoading(true);
-    try {
-      const result = await apiClient.auth.verifyOtp({ email, otpCode });
+      const result = await apiClient.auth.register({
+        full_name: trimmedName,
+        email: email.trim(),
+        password,
+      });
       if (result?.mfa_required) {
         setChallenge(result);
         return;
@@ -57,17 +53,8 @@ export default function Register() {
       if (result?.access_token) {
         apiClient.auth.setToken(result.access_token);
       }
-      // Sign-up itself only takes email and password; the member's name is saved
-      // on their account once the address is verified.
-      if (fullName.trim()) {
-        try {
-          await apiClient.auth.updateMe({ display_name: fullName.trim() });
-        } catch {
-          /* the account exists already — continue into the app */
-        }
-      }
       queryClientInstance.clear();
-      const target = safeReturnTo();
+      const target = "/dashboard";
       const signedInUser = await checkUserAuth();
       if (signedInUser) {
         navigate(target, { replace: true });
@@ -75,22 +62,9 @@ export default function Register() {
         window.location.assign(target);
       }
     } catch (err) {
-      setError(err.message || "Invalid verification code");
+      setError(err.message || "Registration failed");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleResend = async () => {
-    setError("");
-    try {
-      await apiClient.auth.resendOtp(email);
-      toast({
-        title: "Code sent",
-        description: "Check your email for the new code.",
-      });
-    } catch (err) {
-      setError(err.message || "Failed to resend code");
     }
   };
 
@@ -98,7 +72,7 @@ export default function Register() {
   if (challenge) {
     return (
       <MfaScreen>
-        <MfaFlow challenge={challenge} returnTo={safeReturnTo()} />
+        <MfaFlow challenge={challenge} returnTo="/dashboard" />
       </MfaScreen>
     );
   }
@@ -106,60 +80,6 @@ export default function Register() {
   // Already signed in (e.g. arriving from the public page): go straight to the app.
   if (authChecked && isAuthenticated) {
     return <Navigate to={safeReturnTo()} replace />;
-  }
-
-  if (showOtp) {
-    return (
-      <AuthLayout
-        icon={Mail}
-        title="Verify your email"
-        subtitle={`We sent a code to ${email}`}
-      >
-        {error && (
-          <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
-            {error}
-          </div>
-        )}
-        <div className="flex justify-center mb-6">
-          <InputOTP
-            maxLength={6}
-            value={otpCode}
-            onChange={setOtpCode}
-            autoFocus
-            autoComplete="one-time-code"
-          >
-            <InputOTPGroup>
-              <InputOTPSlot index={0} />
-              <InputOTPSlot index={1} />
-              <InputOTPSlot index={2} />
-              <InputOTPSlot index={3} />
-              <InputOTPSlot index={4} />
-              <InputOTPSlot index={5} />
-            </InputOTPGroup>
-          </InputOTP>
-        </div>
-        <Button
-          className="w-full h-12 font-medium"
-          onClick={handleVerify}
-          disabled={loading || otpCode.length < 6}
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              Verifying...
-            </>
-          ) : (
-            "Verify"
-          )}
-        </Button>
-        <p className="text-center text-sm text-muted-foreground mt-4">
-          Didn't receive the code?{" "}
-          <button onClick={handleResend} className="text-primary font-medium hover:underline">
-            Resend
-          </button>
-        </p>
-      </AuthLayout>
-    );
   }
 
   return (

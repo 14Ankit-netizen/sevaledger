@@ -105,12 +105,11 @@ export const apiClient = {
     setToken: (token) => setAccessToken(token),
     login: ({ email, password }) =>
       apiRequest("/api/auth/login", { method: "POST", body: { email, password } }),
-    register: ({ email, password }) =>
-      apiRequest("/api/auth/register", { method: "POST", body: { email, password } }),
-    verifyOtp: ({ email, otpCode }) =>
-      apiRequest("/api/auth/verify-otp", { method: "POST", body: { email, otpCode } }),
-    resendOtp: (email) =>
-      apiRequest("/api/auth/resend-otp", { method: "POST", body: { email } }),
+    register: ({ full_name, fullName, name, email, password }) =>
+      apiRequest("/api/auth/register", {
+        method: "POST",
+        body: { full_name: full_name ?? fullName ?? name ?? "", email, password },
+      }),
     updateMe: (updates) =>
       apiRequest("/api/auth/me", { method: "PATCH", body: updates }),
     changePassword: ({ currentPassword, newPassword }) =>

@@ -5,9 +5,9 @@ import { config } from "../config.js";
 import { getDb } from "../db/database.js";
 import { requireAuth } from "../middleware/auth.js";
 import { HttpError } from "../middleware/errorHandler.js";
+import { createRateLimiter } from "../middleware/rateLimit.js";
 import {
   generateId,
-  generateOtpCode,
   generateToken,
   hashPassword,
   requireSigningSecret,
@@ -19,6 +19,12 @@ import {
 import { sendEmail } from "../utils/mailer.js";
 
 const router = Router();
+
+const registerRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.REGISTER_RATE_LIMIT_MAX || 15),
+  message: "Too many registration attempts. Please try again later.",
+});
 
 function isHttpsRequest(req) {
   const proto = req.get("x-forwarded-proto");
@@ -192,12 +198,22 @@ router.get("/login-info", (_req, res) => {
   });
 });
 
-// Registration + email OTP
-router.post("/register", async (req, res, next) => {
+// Direct user registration (creates Normal User and signs in immediately)
+router.post("/register", registerRateLimiter, async (req, res, next) => {
   try {
+    requireSigningSecret();
+    const rawName =
+      req.body?.full_name ?? req.body?.fullName ?? req.body?.name ?? req.body?.display_name ?? "";
+    const fullName = String(rawName).trim();
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
 
+    if (!fullName) {
+      throw new HttpError(400, "Please enter your full name.");
+    }
+    if (fullName.length > 60) {
+      throw new HttpError(400, "Full name must be 60 characters or fewer.");
+    }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw new HttpError(400, "Please enter a valid email address.");
     }
@@ -212,119 +228,42 @@ router.post("/register", async (req, res, next) => {
     }
 
     const passwordHash = await hashPassword(password);
-    const code = generateOtpCode();
-    const now = new Date().toISOString();
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-
-    await db.run("DELETE FROM otp_codes WHERE LOWER(email) = LOWER(?) AND purpose = 'register'", email);
-    await db.run(
-      `INSERT INTO otp_codes (id, email, purpose, code_hash, pending_password_hash, expires_at, attempts, created_date)
-       VALUES (?, ?, 'register', ?, ?, ?, 0, ?)`,
-      generateId(),
-      email,
-      sha256(code),
-      passwordHash,
-      expiresAt,
-      now
-    );
-
-    await sendEmail({
-      to: email,
-      subject: `${config.appName} — Verify your email`,
-      text: `Your ${config.appName} verification code is: ${code}\nIt expires in 15 minutes.`,
-      html: `<p>Your ${config.appName} verification code is: <strong>${code}</strong></p><p>It expires in 15 minutes.</p>`,
-    });
-
-    res.json({ ok: true, message: "Verification code sent." });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post("/verify-otp", async (req, res, next) => {
-  try {
-    requireSigningSecret();
-    const email = String(req.body?.email || "").trim().toLowerCase();
-    const otpCode = String(req.body?.otpCode || req.body?.code || "").trim();
-    if (!email || !otpCode) {
-      throw new HttpError(400, "Email and verification code are required.");
-    }
-
-    const db = await getDb();
-    const otpRow = await db.get(
-      "SELECT * FROM otp_codes WHERE LOWER(email) = LOWER(?) AND purpose = 'register' ORDER BY created_date DESC LIMIT 1",
-      email
-    );
-
-    if (!otpRow || new Date(otpRow.expires_at).getTime() <= Date.now()) {
-      throw new HttpError(400, "Verification code has expired. Please request a new one.");
-    }
-    if (otpRow.attempts >= 5) {
-      throw new HttpError(429, "Too many failed attempts. Please request a new code.");
-    }
-    if (otpRow.code_hash !== sha256(otpCode)) {
-      await db.run("UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?", otpRow.id);
-      throw new HttpError(400, "Invalid verification code.");
-    }
-
-    const existing = await db.get("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", email);
-    if (existing) {
-      throw new HttpError(409, "An account with this email already exists.");
-    }
-
     const id = generateId();
     const now = new Date().toISOString();
-    // New registrations always start as Normal User ('user').
-    await db.run(
-      `INSERT INTO users (id, email, password_hash, full_name, display_name, role, avatar_uri, email_verified, created_date, updated_date)
-       VALUES (?, ?, ?, '', '', 'user', '', 1, ?, ?)`,
-      id,
-      email,
-      otpRow.pending_password_hash,
-      now,
-      now
-    );
 
-    await db.run("DELETE FROM otp_codes WHERE LOWER(email) = LOWER(?) AND purpose = 'register'", email);
-    const createdUser = await db.get("SELECT * FROM users WHERE id = ?", id);
-    res.status(201).json(await issueSession(req, res, createdUser));
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post("/resend-otp", async (req, res, next) => {
-  try {
-    const email = String(req.body?.email || "").trim().toLowerCase();
-    if (!email) throw new HttpError(400, "Email is required.");
-
-    const db = await getDb();
-    const pending = await db.get(
-      "SELECT * FROM otp_codes WHERE LOWER(email) = LOWER(?) AND purpose = 'register' ORDER BY created_date DESC LIMIT 1",
-      email
-    );
-    if (!pending) {
-      throw new HttpError(400, "No pending registration found for this email.");
+    // Self-registered accounts always receive role 'user'; request body cannot set role.
+    try {
+      await db.run(
+        `INSERT INTO users (id, email, password_hash, full_name, display_name, role, avatar_uri, email_verified, created_date, updated_date)
+         VALUES (?, ?, ?, ?, ?, 'user', '', 1, ?, ?)`,
+        id,
+        email,
+        passwordHash,
+        fullName,
+        fullName,
+        now,
+        now
+      );
+    } catch (insertErr) {
+      if (/UNIQUE|constraint/i.test(insertErr?.message || "")) {
+        throw new HttpError(409, "An account with this email already exists.");
+      }
+      throw insertErr;
     }
 
-    const code = generateOtpCode();
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-    await db.run(
-      "UPDATE otp_codes SET code_hash = ?, expires_at = ?, attempts = 0, created_date = ? WHERE id = ?",
-      sha256(code),
-      expiresAt,
-      new Date().toISOString(),
-      pending.id
-    );
+    const createdUser = await db.get("SELECT * FROM users WHERE id = ?", id);
+    if (config.mfaPolicy === "required") {
+      const { rawToken } = await createMfaChallenge(createdUser.id, "login");
+      return res.status(201).json({
+        mfa_required: true,
+        next_step: "enroll",
+        mfa_session_token: rawToken,
+        mfa_methods: [],
+        phone_hint: null,
+      });
+    }
 
-    await sendEmail({
-      to: email,
-      subject: `${config.appName} — New verification code`,
-      text: `Your new ${config.appName} verification code is: ${code}\nIt expires in 15 minutes.`,
-      html: `<p>Your new ${config.appName} verification code is: <strong>${code}</strong></p>`,
-    });
-
-    res.json({ ok: true });
+    return res.status(201).json(await issueSession(req, res, createdUser));
   } catch (err) {
     next(err);
   }
