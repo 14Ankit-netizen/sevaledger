@@ -85,7 +85,7 @@ function ConfirmIdentity({ onChallenge, initialError }) {
               <div className="space-y-2">
                 <Label htmlFor="mfa-password">Password</Label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                  <Lock className="pointer-events-none z-10 absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
                   <Input id="mfa-password" type="password" autoComplete="current-password" placeholder="••••••••" value={password}
                     onChange={(e) => setPassword(e.target.value)} className="pl-10 h-12" required />
                 </div>
