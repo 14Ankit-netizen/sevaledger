@@ -117,13 +117,6 @@ export const apiClient = {
         method: "POST",
         body: { currentPassword, newPassword },
       }),
-    resetPasswordRequest: (email) =>
-      apiRequest("/api/auth/reset-password-request", { method: "POST", body: { email } }),
-    resetPassword: ({ resetToken, newPassword }) =>
-      apiRequest("/api/auth/reset-password", {
-        method: "POST",
-        body: { resetToken, newPassword },
-      }),
     logout: async (redirectUrl) => {
       try {
         await apiRequest("/api/auth/logout", { method: "POST" });
